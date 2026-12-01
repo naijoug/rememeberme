@@ -1,4 +1,4 @@
-import { LOOKUP_SERVICE_ORIGIN } from '~/config/backend';
+import { LOOKUP_CACHE_ORIGIN } from '~/config/backend';
 import { validEntryReply, validCatalog, type EntryReply, type Catalog } from '../../../contracts/dictionary-lookup';
 export const LOOKUP_CACHE_DB = 'rememberme-lookup-cache-v1';
 export const MAX_AGE = 30 * 86_400_000;
@@ -6,8 +6,8 @@ export const fields = ['definition', 'translation', 'phonetics', 'categories'] a
 type Name = typeof fields[number];
 export interface CachedEntry { key: string; reply: EntryReply; times: Record<Name, number>; versions: Record<Name, string>; lastUsed: number; bytes: number }
 export interface CachedCatalog { catalog: Catalog; timestamp: number }
-export const lookupCacheKey = (word: string) => JSON.stringify([LOOKUP_SERVICE_ORIGIN, 1, 'zh-CN', word]);
-const catalogKey = LOOKUP_SERVICE_ORIGIN + ':catalog:v1';
+export const lookupCacheKey = (word: string) => JSON.stringify([LOOKUP_CACHE_ORIGIN, 1, 'zh-CN', word]);
+const catalogKey = LOOKUP_CACHE_ORIGIN + ':catalog:v1';
 export function fieldFresh(e: CachedEntry, name: Name, version?: string, now = Date.now()): boolean {
   const f = e.reply[name];
   if (f.status === 'unavailable' || version && e.versions[name] !== version) return false;
