@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { Bookmark, Download, Settings, NavArrowLeft, NavArrowRight, Refresh, Search, Trash, Upload, IconoirProvider } from '@iconoir/vue';
 import type { WordEntry } from '~/types';
 import type { ResolvedTheme, ThemePreference } from '~/types/theme';
@@ -19,6 +19,7 @@ const emit = defineEmits<{
   delete: [word: string]; reset: [word: string]; import: [text: string]; export: [];
   'theme-change': [theme: ThemePreference]; retry: [];
 }>();
+onMounted(() => { void dictionaryCategories.ensure?.(); });
 const selected = ref<string | null>(props.initialWord || null);
 const query = ref('');
 const category = ref('');
@@ -114,6 +115,8 @@ async function importFile(event: Event) {
       <slot name="account" :show-vocabulary="showVocabulary" />
       <slot name="websites" />
       <PracticeRecords />
+      <p v-if="dictionaryCategories.status === 'loading'" role="status">Loading word lists…</p>
+      <p v-else-if="dictionaryCategories.status === 'error'" role="status">Word lists could not be refreshed. Saved lists remain available; without a saved list, all words are shown.</p>
       <section v-if="dictionaryCategories.categories.length" class="settings-section" aria-labelledby="dictionary-coverage-heading">
         <h3 id="dictionary-coverage-heading">Local word lists</h3>
         <div class="settings-group">

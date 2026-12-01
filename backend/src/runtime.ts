@@ -38,5 +38,6 @@ export interface Bindings {
   TRANSLATOR?: { translate(word: string): Promise<Translation> };
   EXPLANATION_LIMIT?: Limiter;
   EXPLAINER?: { explain(input: import('../../contracts/context-explanation').ContextExplanationInput, signal?: AbortSignal): Promise<import('../../contracts/context-explanation').ContextExplanation> };
+  DICTIONARY_ASSETS?: { catalog: import('../../contracts/dictionary-lookup').Catalog; entry(word: string, signal?: AbortSignal): Promise<import('../../contracts/dictionary-lookup').EntryReply> };
   DICTIONARY?: { getDefinition(word: string): Promise<import('../../contracts/api-v1').Json> };
 }

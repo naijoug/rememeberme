@@ -51,7 +51,7 @@ export function handleLookupPort(port: LookupPort, deps: PortDependencies): void
     void (async () => {
       await deps.authorize(operation); controller.signal.throwIfAborted();
       const result = await deps.run(operation, value.payload, controller.signal, data => {
-        if (!closed && operation === 'GET_TRANSLATION') {
+        if (!closed && operation.startsWith('GET_')) {
           try { port.postMessage({ type: 'cached', requestId, sessionId, data }); } catch { finish(); }
         }
       });
@@ -60,5 +60,5 @@ export function handleLookupPort(port: LookupPort, deps: PortDependencies): void
   };
   port.onMessage.addListener(message); port.onDisconnect.addListener(finish);
   // Includes pre-start and authorization waits, so an abandoned port cannot leak state.
-  timer = setTimeout(() => reply('error', 'Lookup timed out. Please try again.'), 22_000);
+  timer = setTimeout(() => reply('error', 'Lookup timed out. Please try again.'), 26_000);
 }

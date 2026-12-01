@@ -6,10 +6,9 @@ Typing practice uses saved vocabulary/meanings locally. Starting, answering or
 resuming it sends no dictionary, translation or explanation request. Existing account
 vocabulary sync retains its separate controls; practice results are not uploaded and
 do not change forgotten counts or reading history.
-Copy may display a previously cached Chinese translation and packaged IPA. Cache
+Copy may display a previously cached Chinese translation and previously cached IPA. Cache
 presentation can refresh local cache-use metadata but never changes vocabulary.
-Pronunciation is user-triggered and limited to a local device voice; no remote voice
-or new translation/explanation request is used.
+An active practice turn may start its local US device voice automatically; users can pause or replay it. Practice does not use remote voices or request new translations/explanations.
 
 The browser retains one session/result per vocabulary owner, with aggregate outcomes,
 hints, assistance/interruption flags and active time. An unknown save retains its
@@ -36,19 +35,19 @@ The saved vocabulary supports reading history, search, sorting, count reset, del
 
 ## Online lookup and service providers
 
-Selecting a supported word can send an online request before you decide whether to save it. English lookup first uses packaged WordNet and local caches. A local miss or unavailable asset sends only the selected word to the Remember Me lookup service; the service may call Free Dictionary API through Cloudflare for an uncovered word, with the server's packaged WordNet as a recovery source. Chinese lookup uses a local success cache, then sends only the selected word and target language to the lookup service. The local translation cache stores up to 10,000 word results separately from vocabulary. Valid older results can appear immediately while an open lookup refreshes them; results older than 30 days are not reused. Cache cleanup removes expired rows on writes. The prior cache is retained locally for migration and rollback. Closing the card cancels its refresh subscription, but cannot undo a request already sent.
+Selecting a supported word can send an online request before you decide whether to save it. Version 0.1.8 checks a bounded device cache, then sends the selected word and Chinese target language to the Remember Me entry API for English, Chinese and exact-spelling IPA. The server uses the approved bilingual dictionary, WordNet and IPA resources. A server hit does not call an external lookup provider; missing English or Chinese fields may use the existing Free Dictionary API or Magpie/MyMemory fallback. Ordinary lookup excludes page sentences, page URLs and saved vocabulary lists.
 
 Cloudflare carries lookup traffic over HTTPS and a private service connection to the backend hosted on Tencent Cloud. These infrastructure providers process connection information such as IP address and request timing. Anonymous lookups use a gateway restricted to fixed lookup routes and capability checks; it strips account credentials and cookies. A separate authenticated account gateway carries optional login and synchronization to the original backend database. It preserves only the required OAuth flow cookie and authenticated API headers. Provider keys and tunnel credentials remain on the server and are not included in the extension or backups.
 
-The backend normally uses the same-server Magpie gateway through the translator routing group. The selected word may be processed by model providers selected by that group, including GLM and DeepSeek providers. If the preferred translation provider times out, is busy or returns invalid/unavailable output, the backend may send that same word to MyMemory and return its translation. Results show the provider actually used. A transient failed lookup may resend the same word once within the original request budget; vocabulary mutations are never retried by this lookup recovery. Ordinary word lookup does not pass page sentences, page URLs, saved vocabulary lists, email addresses or personal memory to lookup providers. It does not enable agent tools or MCP for translation.
+The backend normally uses the same-server Magpie gateway through the translator routing group. The selected word may be processed by model providers selected by that group, including GLM and DeepSeek providers. If the preferred translation provider times out, is busy or returns invalid/unavailable output, the backend may send that same word to MyMemory and return its translation. Result metadata retains the source; lookup cards do not display provider footers. A transient failed lookup may resend the same word once within the original request budget; vocabulary mutations are never retried by this lookup recovery. Ordinary word lookup does not pass page sentences, page URLs, saved vocabulary lists, email addresses or personal memory to lookup providers. It does not enable agent tools or MCP for translation.
 
 Third-party processing and retention are governed by each provider's practices; this policy makes no promises on their behalf. Service references: [Cloudflare](https://www.cloudflare.com/privacypolicy/), [Tencent Cloud](https://www.tencentcloud.com/document/product/301/17345), [Magpie](https://usemagpie.ai/docs/privacy), [GLM provider](https://www.bigmodel.cn/), [DeepSeek API](https://api-docs.deepseek.com/), [MyMemory](https://mymemory.translated.net/) and [Free Dictionary API](https://dictionaryapi.dev/).
 
-A packaged English hit does not mean that the separate Chinese request is offline. Closing a card cannot undo a request already sent. The extension requires internet access for uncached online results, and the provider may have availability or quota limits. Browser site-access controls can restrict where the extension runs.
+Uncached selections require internet access even for words that older releases handled entirely offline. Closing a card cannot undo a request already sent. Saved definitions remain readable offline, and practice only reads saved data and existing caches. Browser site-access controls can restrict where the extension runs.
 
 ## Caches and operational records
 
-Successful Chinese translations are retained on the device in a cache with at most 500 entries. Magpie and retained Hermes results last up to seven days; MyMemory fallback results from the lookup service last up to one hour. Retained older anonymous translation caches keep their seven-day policy. English results use a bounded in-memory cache; packaged dictionary shards also have bounded memory caches. Translation caches are excluded from vocabulary exports.
+Word lookup results are retained separately from vocabulary in a cache bounded by 5,000 words and 20 MiB of serialized field payloads, plus browser storage overhead. Each field retains its own version and age. Dictionary and IPA results are fresh for seven days; online MyMemory translations are fresh for one hour. Positive results can remain usable for at most 30 days, with refresh on active use; normal misses last five minutes. Older translation storage remains a read-only compatibility source. Clearing query caches does not delete saved definitions, history or counts, and caches are excluded from vocabulary exports.
 
 The backend keeps bounded in-memory lookup caches, request coalescing and rate-limit counters. Successful server lookup caches hold at most 1,000 entries per service; translation successes use the same seven-day/one-hour provider policy. Restarting the backend clears its in-memory records. Normal lookup creates no account, session or vocabulary database record.
 
@@ -78,7 +77,7 @@ The Remember Me explanation endpoint does not persist source sentences, generate
 
 ## Pronunciation
 
-IPA is read from packaged US/UK dictionaries and does not require an online lookup. Clicking a speaker button uses browser speech synthesis and prefers an exact matching local voice. If a matching remote voice is used, the browser's speech provider may receive the clicked word. The extension sends no sentence, URL or vocabulary list to speech synthesis and does not fetch audio URLs from dictionary/imported data. Playback never records an encounter automatically.
+IPA uses the local query cache or the self-hosted entry API for exact US/UK spellings. Practice never fetches missing IPA. Clicking a speaker uses browser speech synthesis and prefers an exact matching local voice; a matching remote voice may send the clicked word to the browser speech provider. Speech receives no sentence, URL or vocabulary list, does not fetch imported audio URLs, and never records an encounter automatically.
 
 ## Permissions
 

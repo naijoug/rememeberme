@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [vue()],
   test: {
     environment: 'happy-dom',
+    setupFiles: ['./tests/setup-network.ts'],
     globals: true,
     server: { deps: { inline: ['wxt'] } },
   },

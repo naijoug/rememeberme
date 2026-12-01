@@ -3,9 +3,9 @@ import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ipaShard, PhoneticsService } from './phonetics';
+import { ipaShard, PhoneticsService } from './packaged-phonetics';
 
-const asset = (name: string) => resolve('public/dictionary/ipa', name);
+const asset = (name: string) => resolve('../../backend/resources/dictionaries/ipa', name);
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 function localFetch() {
   return vi.fn(async (path: string) => new Response(await readFile(asset(path.split('/').at(-1)!), 'utf8')));

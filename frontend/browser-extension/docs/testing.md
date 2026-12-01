@@ -1,5 +1,14 @@
 # Verification and browser checklist
 
+## Server dictionary candidate 0.1.8
+
+Run the backend dictionary-assets and gateway/bridge tests plus its typecheck, build and extracted-release check. The data tests compare every approved entry, all 146,548 exact IPA spellings and all six category memberships. Extension `server-lookup.test.ts` exercises disk persistence, count/byte eviction, per-field age/version preservation, negative expiry, partial failures, cancellation and shared requests. Other tests retain legacy readers solely as conversion regressions against backend resources; they no longer demonstrate packaged runtime dictionaries.
+
+Build the formal ZIP, then run `scripts/verify-server-dictionary.cjs` with `REMEMBERME_PLAYWRIGHT_PATH`. It redirects only the lookup transport into a disposable local gateway/bridge/Node chain, blocks other network traffic, loads the exact ZIP, verifies one cold request for three fields, classification, cache persistence across a browser restart, offline practice with zero query traffic, unchanged synthetic exports and uncached-offline failure. Output belongs in `.qa/server-dictionary/`. It does not prove public deployment or the everyday browser update. `verify-typing-practice.cjs` covers legacy cached translation with missing IPA and no online fill.
+
+The previous `verify-learner-dictionary.cjs` whole-pack harness applies to 0.1.7 and older. For 0.1.8, full data parity is server-side and browser acceptance uses the new harness. Existing historical verification receipts below remain version-specific.
+
+
 ## Local capture output
 
 Verification screenshots and recordings belong in this package's ignored `.qa/`
@@ -99,11 +108,11 @@ For example: `npm test -- components/HistoryItem.test.ts`. Run `npm test` for sh
 - Record regressions cover single-word reads, one successful write per popup session, rapid duplicate clicks, spinner/solid bookmark rendering, closing and reopening the same word, definition retries during/after saving, stale replies from earlier sessions, sentence/time/URL round-tripping, reset retaining history and manual recovery after write failure without automatic retry. Context extraction uses real DOM ranges, including inline links/emphasis, repeated words, split text nodes and code URLs.
 - Context-menu regression tests cover connection checks before dictionary requests, frame/URL targeting, one local reconnect attempt, restricted-page rejection, and toolbar fallback without duplicate saves. `services/context-menu-status.test.ts` checks action/browserAction badge/title calls using mocks.
 - `services/dictionary.test.ts`: local-hit network avoidance, online fallback after local failure, mocked slow responses, deadlines covering stalled JSON bodies, coalesced requests, network-error recovery and non-retried 404/429 responses. Live service access is a separate diagnostic, not part of automated tests.
-- `services/phonetics.test.ts`: real packaged US/UK IPA for reported words and inflections, exact spelling, coalesced local reads, misses, invalid data, bounded stalled-body recovery, all 64 shard/source mappings, source hashes and shipped notices. No external network is used. Background tests validate and dispatch `GET_PHONETICS` separately without definition requests or vocabulary writes.
+- `services/phonetics.test.ts`: real backend US/UK IPA through the legacy comparison reader for reported words and inflections, exact spelling, coalesced local reads, misses, invalid data, bounded stalled-body recovery, all 64 shard/source mappings, source hashes and shipped notices. No external network is used. Background tests validate and dispatch `GET_PHONETICS` separately without definition requests or vocabulary writes.
 - `services/translation.test.ts` / `services/translation-cache.test.ts`: real disposable fake-indexeddb stores with mocked providers; more than 500 retained entries, indexed LRU eviction, restart persistence, migration/version boundaries, stale previews, refresh coalescing/backoff/cancellation, storage failure and unchanged vocabulary isolation. Port/content regressions cover cached messages that keep subscriptions open, late previews and the 120 ms selection boundary.
 - `services/pinyin-format.test.ts` / `components/TranslationText.test.ts`: the reported numbered-pinyin regression, four tones and neutral tones, vowel priority, `ü` / `v` / `u:`, punctuation/spacing, unknown/non-pinyin numbers, idempotence, reactive display of old snapshots without changing raw text, literal markup and malformed legacy translations.
 - `services/bilingual-lookup.test.ts`: context-menu lookup combines successes and rejects only total failure, using disposable providers.
-- `services/offline-dictionary.test.ts`: real packaged data for the reported word and other fixtures, verified regular word forms, exact-match priority, part-of-speech checks, index/shard completeness, sense ordering/examples, bounded full local lookup and failed-read recovery; fetch reads disposable local fixtures with no external network access.
+- `services/offline-dictionary.test.ts`: real backend data through the legacy comparison reader for the reported word and other fixtures, verified regular word forms, exact-match priority, part-of-speech checks, index/shard completeness, sense ordering/examples, bounded full local lookup and failed-read recovery; fetch reads disposable local fixtures with no external network access.
 - `services/background-handler.test.ts`: lookup success/failure, vocabulary request validation and legacy imported-word compatibility.
 - `components/HistoryItem.test.ts`: real Vue rendering of untrusted text, literal matching and source-link protocols.
 - `entrypoints/popup/App.test.ts`: mounted popup and child components, including sorting, search, reading-view navigation, theme persistence, delete/cancel, reset and import, using the real background handler with mocked transport and storage.
@@ -130,8 +139,8 @@ Mark each case **Not run**, **Pass**, **Fail**, or **Blocked**, with evidence. T
 | --- | --- |
 | Select a valid word, close with X or Escape, then select another | Correct card, position and definition on each selection; closing does not save |
 | Select words in quick succession | Late results and errors do not replace the latest word's definition |
-| Select `trick` or `having` with online providers blocked, then open a saved word in the reading view | Packaged US/UK IPA appears for the exact selected spelling even though WordNet lacks it; small speaker icons remain available during lookup failure; playback adds no encounter |
-| Use a word missing one or both IPA entries, or force a local shard/message failure | Available IPA stays literal; missing IPA is explicit; a load error offers retry without changing definition/history or blocking speech; base-form IPA is not substituted |
+| Select `trick` or `having` against the local server fixture, then repeat with transport offline | Exact US/UK IPA comes from the service on a cold lookup and from cache on the offline repeat; no saved data changes |
+| Use a word missing one or both IPA fields, or fail the entry response | Missing data and retry behavior remain explicit; speech and successful definitions continue |
 | Switch accents, click the active button, change words, or close during speech | The active speaker waves animate after speech starts; previous playback stops and the animation returns to idle; late speech callbacks cannot change a newer playback. With reduced motion, retain the active highlight but no animation |
 | Select `storage` in light/dark themes and at a narrow width | Word-list memberships appear as separate bordered tags with gaps; tags wrap without horizontal overflow inside the closed-shadow card |
 | Use a browser/device without one accent voice or force a speech failure | Missing accent is disabled with system-voice guidance; no substituted accent; error/timeout remains retryable without affecting definitions |
@@ -144,8 +153,8 @@ Mark each case **Not run**, **Pass**, **Fail**, or **Blocked**, with evidence. T
 | Select text and open its right-click menu | Remember Me appears; a valid word saves and reports the new count |
 | Select multiple words or non-English text, then use the menu | Validation error; no lookup or save |
 | Open the context menu without selected text | Remember Me selection item is absent |
-| Select `serendipity` when external services are unavailable | Real packaged English definition remains usable without a source footer; Chinese failure is separate |
-| Select Having, then close and select it again | Offline `have` verb definition, Having title and Base form: have caption; no Vue attribute warning; saving retains the selected word |
+| Select a reviewed word with providers blocked but the self-hosted service available | Server dictionary hit succeeds without an external provider; disconnecting the service requires a cache hit |
+| Select Having, then close and select it again | Server WordNet `have` verb definition, Having title and Base form: have caption; no Vue attribute warning; saving retains the selected word |
 | Open technical, scroll its long reading body to the end and continue scrolling | The bookmark counter stays beside the word; internal edge scrolling does not move the page or dismiss the card |
 | Scroll the page, or drag text from inside the card and release outside | Card remains open; a subsequent deliberate outside click still dismisses it |
 | Start selecting another word, then press Escape before the debounce finishes | Card stays closed; no delayed reopening or lookup |
@@ -299,7 +308,7 @@ accounts/SQLite; UI previews use in-memory fixtures, not the installed account.
 
 For disposable browser acceptance, build normally and run `scripts/verify-reading-controls.cjs` for existing behavior. Build with `VITE_CONTEXT_EXPLANATION_ENABLED=true npm run build` only in an isolated source copy, then run `scripts/verify-context-explanation.cjs` with the external Playwright path. It loads real extension Ports/UI in a clean profile but replaces only its lookup responses with synthetic data, blocks real lookup/account host resolution and leaves vocabulary empty. It is not live AI quality, hosted rollout or signed-client acceptance. See [second-round evidence](verification/2026-10-26-context-explanation.md).
 
-## Reviewed learner dictionary acceptance
+## Historical reviewed learner dictionary acceptance through 0.1.7
 
 `learner-dictionary.test.ts` covers pinned local assets, shared English/Chinese
 reads, exact-spelling misses, hash/size/approval failures, bounded stalls and
@@ -316,4 +325,4 @@ everyday installed Chrome loaded the update, production account sync, or Apple U
 
 See [the executed review and browser receipt](verification/2026-11-06-reviewed-dictionary.md).
 
-Classified expansion and current packaged-count acceptance: [category review receipt](../../../backend/docs/verification/2026-11-06-dictionary-categories.md).
+Classified expansion and historical packaged-count acceptance: [category review receipt](../../../backend/docs/verification/2026-11-06-dictionary-categories.md).

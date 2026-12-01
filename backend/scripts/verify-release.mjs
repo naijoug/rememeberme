@@ -48,6 +48,12 @@ try {
   assert.equal(capability.publicLookup, true);
   assert.ok(names.includes('runtime/public/dictionary/wordnet/metadata.json') && names.includes('runtime/public/dictionary/wordnet/LICENSE.txt'));
   assert.ok(capability.translationSources.includes('magpie') && capability.translationSources.includes('hermes') && capability.translationSources.includes('mymemory'));
+  const entry = await fetch(origin + '/api/v1/public/lookup/entry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ word: 'trick', target: 'zh-CN' }) });
+  assert.equal(entry.status, 200); const own = await entry.json();
+  assert.equal(own.definition.data.source, 'rememberme-dict'); assert.equal(own.phonetics.status, 'found');
+  const catalog = await (await fetch(origin + '/api/v1/public/lookup/catalog')).json();
+  assert.equal(catalog.entries, 15434); assert.equal(catalog.bundleVersion, own.bundleVersion);
+  for (const file of ['bundle.json', 'rememberme/manifest.json', 'ipa/metadata.json']) assert.ok(names.includes('runtime/public/dictionary/' + file));
   // A second SQLite connection produces a live WAL fixture for the online backup.
   const writer = new DatabaseSync(databasePath);
   writer.exec("PRAGMA journal_mode=WAL; INSERT INTO users(id,provider_id,login,sync_epoch,created_at) VALUES('synthetic-user','synthetic-provider','Synthetic','old-epoch',1)");

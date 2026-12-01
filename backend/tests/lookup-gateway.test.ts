@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import gateway from '../lookup-gateway';
+import { ENTRY_PATH, CATALOG_PATH } from '../../contracts/dictionary-lookup';
 const extension = 'chrome-extension://' + 'a'.repeat(32);
 afterEach(() => vi.unstubAllGlobals());
 function fixture() {
@@ -13,6 +14,33 @@ function fixture() {
   }), env);
   return { fetch, limit, env, call };
 }
+it('routes own entries directly and permits the bounded catalog without contacting a third party', async () => {
+  const { fetch, env, call } = fixture();
+  const provider = vi.fn().mockRejectedValue(new Error('No third party')); vi.stubGlobal('fetch', provider);
+  fetch.mockImplementation(async () => new Response(JSON.stringify({ fixture: 'x'.repeat(300_000) }), { headers: { 'Content-Type': 'application/json' } }));
+  const catalog = await gateway.fetch(new Request('https://lookup.example.test' + CATALOG_PATH), env);
+  expect(catalog.status).toBe(200); expect((await catalog.text()).length).toBeGreaterThan(256 * 1024);
+  fetch.mockImplementation(async () => Response.json({ schemaVersion: 1 }));
+  expect((await call(ENTRY_PATH)).status).toBe(200); expect(provider).not.toHaveBeenCalled();
+  expect((await call(ENTRY_PATH, { word: 'x'.repeat(81), target: 'zh-CN' })).status).toBe(400);
+  const preflight = await gateway.fetch(new Request('https://lookup.example.test' + CATALOG_PATH, { method: 'OPTIONS',
+    headers: { Origin: extension, 'Access-Control-Request-Method': 'GET' } }), env);
+  expect(preflight.status).toBe(204); expect(preflight.headers.get('Access-Control-Allow-Methods')).toBe('GET,OPTIONS');
+  fetch.mockImplementation(async () => new Response('x'.repeat(1024 * 1024 + 1), { headers: { 'Content-Type': 'application/json' } }));
+  expect((await gateway.fetch(new Request('https://lookup.example.test' + CATALOG_PATH), env)).status).toBe(503);
+});
+it('propagates entry cancellation to the internal service', async () => {
+  const { fetch, env } = fixture(), controller = new AbortController();
+  let upstream: AbortSignal | undefined;
+  fetch.mockImplementation(async (_url, init) => {
+    upstream = init.signal;
+    return new Promise((_resolve, reject) => upstream!.addEventListener('abort', () => reject(new Error('cancelled')), { once: true }));
+  });
+  const pending = gateway.fetch(new Request('https://lookup.example.test' + ENTRY_PATH, { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ word: 'trick', target: 'zh-CN' }), signal: controller.signal }), env);
+  await vi.waitFor(() => expect(upstream).toBeDefined()); controller.abort();
+  expect((await pending).status).toBe(503); expect(upstream!.aborted).toBe(true);
+});
 it('accepts public extension lookups across installation identities while excluding credentials and private paths', async () => {
   const { fetch, limit, call } = fixture();
   const response = await call('/api/v1/public/lookup/translation');

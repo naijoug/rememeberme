@@ -4,7 +4,7 @@
 Usage: python3 scripts/build-ipa.py /path/to/source-directory
 Required files: en_US.txt, en_UK.txt, ipa-dict-LICENSE.txt,
 en-US-LICENSE.txt, en-UK-LICENSE.txt, cmudict-LICENSE.txt,
-syllabify-LICENSE.txt. See public/dictionary/ipa/metadata.json.
+syllabify-LICENSE.txt. See backend/resources/dictionaries/ipa/metadata.json.
 """
 import gzip
 import hashlib
@@ -53,7 +53,7 @@ def main():
             entry[index] = text
             count += 1
         counts[name] = count
-    output = Path(__file__).resolve().parent.parent / 'public/dictionary/ipa'
+    output = Path(__file__).resolve().parents[3] / 'backend/resources/dictionaries/ipa'
     output.mkdir(parents=True, exist_ok=True)
     shards = [{} for _ in range(64)]
     for word in sorted(entries):

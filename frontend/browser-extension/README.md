@@ -1,5 +1,10 @@
 # Remember Me browser extension
 
+## Server dictionary candidate 0.1.8
+
+The extension no longer ships complete dictionaries. English, Chinese and IPA share a versioned server query with a bounded persistent cache; six word-list categories use a downloaded compact catalog. Saved vocabulary and practice remain usable offline from saved data/cache; uncached new words require connectivity. The server entry/catalog APIs must be deployed before installing this candidate. See [dictionary behavior](docs/dictionary.md) and the [implementation plan](../../docs/server-dictionary-implementation-plan.md). Dated release notes below describe their own versions.
+
+
 ## Word dictation (source update, 2026-11-08)
 
 Open **单词听写** from the vocabulary popup. **看词跟写** highlights letters directly
@@ -22,7 +27,7 @@ on the centered word: correct letters turn green, a typo flashes red and resets 
 word, and completing it automatically starts the next word. There is no input box,
 Check spelling button or Next-word step in Copy mode.
 
-Packaged American IPA appears below the word; the speaker (Alt+P) uses an available
+Previously cached American IPA appears below the word; the speaker (Alt+P) uses an available
 local US device voice. Saved Chinese meanings are preferred; otherwise an existing
 local Chinese translation cache may supplement the short saved English meaning.
 This display never requests a new translation or rewrites vocabulary/history.
@@ -112,7 +117,7 @@ use the new deployment record for current host acceptance.
 
 Select an English word to see a Chinese translation and English definitions, and record when you forget it. The toolbar popup provides vocabulary history, sorting, deletion, count reset and JSON backup/import. The extension uses WXT, Vue 3 and TypeScript.
 
-Vocabulary is stored locally in account-partitioned IndexedDB; old `local:words` snapshots and legacy JSON remain retained. Selecting a word first checks the reviewed 1,000-word bilingual dictionary, then uses existing local/cache/service fallbacks, with no API-address input or login requirement. Approved dictionary hits and packaged WordNet/IPA stay local. After a local English miss, the public gateway tries Free Dictionary API, then the server WordNet/fallback chain. Chinese misses use Magpie `group/translator` with MyMemory fallback. Only the selected word is sent. Lookup uses the persistent personal Worker endpoint; account sync keeps the canonical endpoint. Neither address appears in the UI. **Settings → Account / Synchronization** provides optional GitHub login that automatically enables account sync and displays account words. Sync can be paused without hiding those words. Device words saved before sign-in require a separate reviewed copy; translation never enables vocabulary upload. Exports retain local contexts/source URLs. See [architecture](docs/architecture.md) and [privacy](docs/dictionary.md).
+Vocabulary is stored locally in account-partitioned IndexedDB; old `local:words` snapshots and legacy JSON remain retained. Selecting a word first checks the bounded query cache, then the server entry API backed by the reviewed 15,434-spelling bilingual catalog, WordNet and IPA. No API-address input or login is required. Uncached lookups send the word to the service; only missing fields use the existing public fallbacks. Chinese misses use Magpie `group/translator` with MyMemory fallback. Only the selected word is sent. Lookup uses the persistent personal Worker endpoint; account sync keeps the canonical endpoint. Neither address appears in the UI. **Settings → Account / Synchronization** provides optional GitHub login that automatically enables account sync and displays account words. Sync can be paused without hiding those words. Device words saved before sign-in require a separate reviewed copy; translation never enables vocabulary upload. Exports retain local contexts/source URLs. See [architecture](docs/architecture.md) and [privacy](docs/dictionary.md).
 
 ## Setup
 
@@ -193,7 +198,7 @@ Generated `.wxt/` and `.output/` directories are disposable. Static reference de
 - Extension does not load: build the intended target, select its package-local output, and inspect browser extension errors.
 - Selection does not work: verify the extension is enabled, the page allows content scripts, and the dictionary request is reachable. Browser-internal pages are restricted.
 - Do not test selection on `chrome://extensions/` or another browser-internal page. Use a normal webpage. The extension's error page contains past errors; displaying one there does not mean that page was where it originated.
-- Dictionary timeout or connection failure: packaged words such as `serendipity` should show **Dictionary · WordNet** without reaching the external provider. If these still time out, confirm the latest build is active and includes `dictionary/wordnet/`. Words outside the local index require the online fallback; changing its timeout cannot repair an unavailable network route. See [coverage and recovery](docs/dictionary.md).
+- Dictionary timeout or connection failure: verify that the server entry/catalog APIs are deployed before using 0.1.8. Uncached words require the service; an old client’s packaged hit no longer proves offline availability. Fresh query caches and saved vocabulary remain usable locally. See [coverage and recovery](docs/dictionary.md).
 - Page connection/notification failure: refresh the source webpage and retry. Local feedback builds also try one targeted script reinjection. If page notifications are unavailable, hover the toolbar icon's `!` badge for the error; `OK` means a save completed despite the missing page notification.
 - Hot reload does not update: reload the extension or restart the development command.
 
@@ -205,14 +210,14 @@ Light mode uses paper-white and sage; dark mode uses the user's selected Codex-i
 
 The page card has one bookmark-and-count button beside the word. Each click adds one to the count and saves a separate encounter with the selected sentence, click time and source URL. The card stays open for repeated recording. Expand **Records**, then a numbered entry to inspect its context, exact time and full source link; the vocabulary reading view shows the same records. Long contents scroll underneath the header. Use Escape, the close button or a deliberate outside click to dismiss the card.
 
-For UI feedback with disposable data, open the [component preview](http://127.0.0.1:3937/preview/paper-sage.html) while the local service is running. This preview does not read or write your vocabulary. Actual English lookups use the packaged dictionary first; Chinese misses outside the reviewed pack/cache and online English fallbacks require a reachable product service; users do not configure its address or sign in.
+For UI feedback with disposable data, open the [component preview](http://127.0.0.1:3937/preview/paper-sage.html) while the local service is running. This preview does not read or write your vocabulary. Actual English, Chinese and IPA lookups use the query cache and server entry API; uncached words require a reachable product service; users do not configure its address or sign in.
 
-Phonetic transcriptions appear beneath a word as **🇺🇸 IPA 🔊 / 🇬🇧 IPA 🔊** in the page card and vocabulary reading view. The interface uses small inline SVG US/UK flags, with country labels for screen readers and accent tooltips. IPA comes from a separate packaged dictionary, so supported words such as `trick` have it even when WordNet supplies the definition. Click the small speaker icon beside an accent to play it, or click again to stop. Playback uses matching browser/device voices, preferring local voices; missing voices show system guidance. No encounter is saved by playing audio. See [pronunciation sources, coverage and privacy](docs/dictionary.md#pronunciation).
+Phonetic transcriptions appear beneath a word as **🇺🇸 IPA 🔊 / 🇬🇧 IPA 🔊** in the page card and vocabulary reading view. The interface uses small inline SVG US/UK flags, with country labels for screen readers and accent tooltips. IPA comes from the server dictionary or its local query cache, independently of whether WordNet supplies the English definition. Click the small speaker icon beside an accent to play it, or click again to stop. Playback uses matching browser/device voices, preferring local voices; missing voices show system guidance. No encounter is saved by playing audio. See [pronunciation sources, coverage and privacy](docs/dictionary.md#pronunciation).
 
 ## Backend connection
 
 Build/deploy the API using [Tencent deployment](../../backend/docs/tencent-deployment.md).
-The Chrome release uses a fixed HTTPS lookup gateway backed by a dedicated persistent Cloudflare tunnel to the Tencent API. The service address is internal in `config/backend.ts`; users neither enter nor see it. English WordNet hits stay local; misses and Chinese translation call word-only routes without credentials. The gateway's HTTPS hostname survives connector restarts. `/privacy` hosts the published policy.
+The Chrome release uses a fixed HTTPS lookup gateway backed by a dedicated persistent Cloudflare tunnel to the Tencent API. The service address is internal in `config/backend.ts`; users neither enter nor see it. Fresh query-cache hits stay local; uncached English, Chinese and IPA use word-only routes without credentials. The gateway's HTTPS hostname survives connector restarts. `/privacy` hosts the published policy.
 
 Current source enables optional GitHub login/synchronization and identity/alarms permissions after local verification. The account panel displays the GitHub username and previews new/skipped device words before copying. Signing in enables account sync automatically; copying pre-sign-in words still requires confirmation. Updated backend session capabilities are required. Previously published packages may still disable this feature. Hosted OAuth/cross-client acceptance is separate from this source enablement; see [session and migration verification](docs/verification/2026-10-25-account-sessions.md). The publisher is naijoug, with GitHub Issues support. See [Chrome release materials](docs/release/README.md) and dated verification for actual acceptance results and external store steps.
 

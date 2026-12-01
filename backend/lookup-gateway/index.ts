@@ -1,3 +1,4 @@
+import { ENTRY_PATH, CATALOG_PATH, CATALOG_MAX_BYTES, lookupWord as validLookupWord } from '../../contracts/dictionary-lookup';
 import { EXPLANATION_PATH, EXPLANATION_CAPABILITIES_PATH, EXPLANATION_MAX_BODY, isContextExplanationInput } from '../../contracts/context-explanation';
 const dictionary = '/api/v1/public/lookup/dictionary';
 const translation = '/api/v1/public/lookup/translation';
@@ -34,15 +35,18 @@ export default {
       return new Response(asset.body, { status: asset.status, headers: output });
     }
     const capability = url.pathname === EXPLANATION_CAPABILITIES_PATH;
+    const catalog = url.pathname === CATALOG_PATH;
+    const readOnly = capability || catalog;
+    const entry = url.pathname === ENTRY_PATH;
     const explanation = url.pathname === EXPLANATION_PATH;
     const health = url.pathname === '/api/v1/health' && request.method === 'GET';
-    if (!health && !(capability && ['GET', 'OPTIONS'].includes(request.method)) && (!([dictionary, translation, EXPLANATION_PATH].includes(url.pathname)) || !['POST', 'OPTIONS'].includes(request.method))) return reply(404, 'NOT_FOUND');
+    if (!health && !(readOnly && ['GET', 'OPTIONS'].includes(request.method)) && (!([dictionary, translation, ENTRY_PATH, EXPLANATION_PATH].includes(url.pathname)) || !['POST', 'OPTIONS'].includes(request.method))) return reply(404, 'NOT_FOUND');
     if (!corsOrigin(origin)) return reply(403, 'ORIGIN_REJECTED');
     if (origin) { headers.set('Access-Control-Allow-Origin', origin); headers.set('Vary', 'Origin'); }
     if (request.method === 'OPTIONS') {
-      if (request.headers.get('Access-Control-Request-Method') !== (capability ? 'GET' : 'POST')
+      if (request.headers.get('Access-Control-Request-Method') !== (readOnly ? 'GET' : 'POST')
         || (request.headers.get('Access-Control-Request-Headers') ?? '').split(',').some(h => h.trim() && !['content-type', 'accept'].includes(h.trim().toLowerCase()))) return reply(403, 'ORIGIN_REJECTED');
-      headers.set('Access-Control-Allow-Methods', capability ? 'GET,OPTIONS' : 'POST,OPTIONS'); headers.set('Access-Control-Allow-Headers', 'Content-Type,Accept');
+      headers.set('Access-Control-Allow-Methods', readOnly ? 'GET,OPTIONS' : 'POST,OPTIONS'); headers.set('Access-Control-Allow-Headers', 'Content-Type,Accept');
       return new Response(null, { status: 204, headers });
     }
     const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
@@ -50,7 +54,7 @@ export default {
       headers.set('Retry-After', '60'); return reply(429, 'RATE_LIMITED');
     }
     let body: Uint8Array | undefined, lookupWord = '';
-    if (!health && !capability) {
+    if (!health && !readOnly) {
       if (!request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase().endsWith('/json')) return reply(415, 'JSON_REQUIRED');
       try {
         body = await readBounded(request.body, explanation ? EXPLANATION_MAX_BODY : 2048);
@@ -59,11 +63,12 @@ export default {
         if (explanation) {
           if (!isContextExplanationInput(input)) return reply(400, 'EXPLANATION_INVALID_INPUT');
         } else {
-          const values = Object.entries(input), allowed = url.pathname === translation ? ['word', 'target'] : ['word'];
+          const values = Object.entries(input), allowed = url.pathname === translation || entry ? ['word', 'target'] : ['word'];
           if (values.length !== allowed.length || values.some(([key]) => !allowed.includes(key))) return reply(400, 'INVALID_LOOKUP');
           const word = Reflect.get(input, 'word');
           if (typeof word !== 'string' || word.length > 500 || !/^[a-z](?:[a-z'-]*[a-z])?$/.test(word.trim().toLowerCase())
-            || (url.pathname === translation && Reflect.get(input, 'target') !== 'zh-CN')) return reply(400, 'INVALID_LOOKUP');
+            || ((url.pathname === translation || entry) && Reflect.get(input, 'target') !== 'zh-CN')
+            || (entry && (typeof word !== 'string' || word.length > 80 || !validLookupWord(word.trim().toLowerCase())))) return reply(400, 'INVALID_LOOKUP');
           lookupWord = word.trim().toLowerCase();
         }
       } catch (error) { return reply(error instanceof Error && error.message === 'BODY_TOO_LARGE' ? 413 : 400, 'INVALID_LOOKUP'); }
@@ -87,10 +92,10 @@ export default {
       // VPC binding is restricted to loopback bridge 8788. No client URL/credential reaches it.
       const response = await env.LOOKUP_SERVICE.fetch('http://rememberme-lookup.internal:8788' + url.pathname, {
         method: request.method, headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'CF-Connecting-IP': ip },
-        ...(body ? { body } : {}), redirect: 'manual', signal: AbortSignal.timeout(20_000),
+        ...(body ? { body } : {}), redirect: 'manual', signal: AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]),
       });
       if (response.status >= 300 && response.status < 400 || !response.headers.get('Content-Type')?.includes('application/json')) throw new Error('INVALID_UPSTREAM');
-      const value = await readBounded(response.body, 256 * 1024);
+      const value = await readBounded(response.body, catalog ? CATALOG_MAX_BYTES : 256 * 1024);
       if (response.status === 429) headers.set('Retry-After', '60');
       return new Response(value, { status: response.status, headers });
     } catch (error) {

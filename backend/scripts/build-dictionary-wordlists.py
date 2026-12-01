@@ -114,7 +114,7 @@ def main():
             memberships.setdefault(word, []).append(item['category'])
     missing = sorted(set(memberships) - existing, key=lambda w: (selection.rank(rows.get(w, {})), w))
     wn = {}
-    for path in (ROOT.parent / 'frontend/browser-extension/public/dictionary/wordnet').glob('??.json'):
+    for path in (ROOT / 'resources/dictionaries/wordnet').glob('??.json'):
         wn.update(json.loads(path.read_text()))
     out.mkdir(parents=True)
     (out / 'wordlists.json').write_text(json.dumps(dict(schemaVersion=1, lists=lists), ensure_ascii=False, indent=2) + '\n')
