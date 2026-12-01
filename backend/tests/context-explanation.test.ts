@@ -93,3 +93,22 @@ it('cancels an explanation without waiting for a transport that ignores the sign
   controller.abort();await check;expect(fetcher.mock.calls[0][1]?.signal?.aborted).toBe(true);
   expect((await service.explain(input)).provider).toBe('magpie');
 });
+
+it('pauses only the explanation provider after a 429 and admits a new user request after the pause', async () => {
+  vi.useFakeTimers();
+  const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '127704' } }))
+    .mockResolvedValueOnce(json(completion()));
+  const service = new MagpieContextExplainer({ ...options, fetch: fetcher });
+  await expect(service.explain(input)).rejects.toMatchObject({ code: 'EXPLANATION_PROVIDER_BUSY' });
+  const capabilities = async () => (await app.fetch(new Request('http://localhost' + EXPLANATION_CAPABILITIES_PATH),
+    { ...env, EXPLANATION_LIMIT: new WindowLimiter(6), LOOKUP_LIMIT: new WindowLimiter(30), EXPLAINER: service })).json();
+  expect(await capabilities()).toMatchObject({ enabled: false });
+  await vi.advanceTimersByTimeAsync(127_703_999);
+  await expect(service.explain(input)).rejects.toMatchObject({ code: 'EXPLANATION_PROVIDER_BUSY' });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(log.mock.calls[0][0])).toEqual({ event: 'explanation_busy', reason: 'upstream_429', durationMs: 0, pauseMs: 127_704_000 });
+  await vi.advanceTimersByTimeAsync(1);
+  expect(await capabilities()).toMatchObject({ enabled: true });
+  await expect(service.explain(input)).resolves.toMatchObject({ provider: 'magpie' });
+});

@@ -1,5 +1,9 @@
 # Remember Me browser extension
 
+## 0.1.10
+
+Automatic lookups skip editable drafts and form fields. The Remember Me context menu provides an explicit lookup action for supported selections. An upgrade migrates existing device sessions into extension-origin IndexedDB. Word lookup and saved vocabulary remain available when the optional explanation provider is busy.
+
 ## Server dictionary and Tencent direct lookup (0.1.9)
 
 The extension no longer ships complete dictionaries. English, Chinese and IPA share a versioned server query with a bounded persistent cache; six word-list categories use a downloaded compact catalog. Saved vocabulary and practice remain usable offline from saved data/cache; uncached new words require connectivity. The service exposes entry and catalog on the canonical Tencent HTTPS origin. See [dictionary behavior](docs/dictionary.md) and the [implementation plan](../../docs/server-dictionary-implementation-plan.md). Dated release notes below describe their own versions.

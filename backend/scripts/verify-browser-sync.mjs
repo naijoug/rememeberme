@@ -111,12 +111,14 @@ try {
       .bind(hash(accessToken), 'synthetic-user', deviceId, hash(refreshToken), credentials.accessExpiresAtMs, credentials.refreshExpiresAtMs).run();
     module.fixtureDisk.set('local:backendConnection', { origin, credentials });
     module.fixtureDisk.set('local:words', legacy);
-    const client = new module.BackendClient(), database = new module.VocabularyDB('synthetic-http-' + name + '-' + randomBytes(8).toString('hex'));
-    devices.push({ module, client, database, repository: new module.CloudVocabulary(database, client) });
+    const sessions = new module.VocabularyDB('synthetic-session-' + deviceId);
+    const client = new module.BackendClient(sessions), database = new module.VocabularyDB('synthetic-http-' + name + '-' + randomBytes(8).toString('hex'));
+    devices.push({ module, client, sessions, database, repository: new module.CloudVocabulary(database, client) });
   }
   const [a, b] = devices;
   await assert.rejects(a.client.request('/api/v1/me'));
-  a.client = new a.module.BackendClient();
+  assert.equal(a.module.fixtureDisk.has('local:backendConnection'), false, 'Old credentials removed after migration');
+  a.client = new a.module.BackendClient(a.sessions);
   a.repository = new a.module.CloudVocabulary(a.database, a.client);
   const preview = await a.repository.previewLocalMigration();
   assert.equal(preview.displayName, 'Synthetic User'); assert.equal(preview.copy, 1);
