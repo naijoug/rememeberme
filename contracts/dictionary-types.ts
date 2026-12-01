@@ -33,4 +33,3 @@ export interface Translation {
 
 /** Independent display data from the IPA dictionary; not vocabulary. */
 export interface PhoneticTranscriptions { us?: string; uk?: string }
-
