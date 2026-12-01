@@ -13,7 +13,7 @@
     "routing": "order"
   },
   "wordSetting": "group/translator",
-  "explanationSetting": "group/rememberme-context-20261105",
+  "explanationSetting": "zhipu/glm-5.3-flash",
   "evidence": "backend/docs/verification/2026-11-05-magpie-word-routing.md",
-  "note": "Desired policy; deployment must preserve the explanation snapshot and verify provider settings before changing the live word group. This file is not read by the API at runtime."
+  "note": "The group definitions are November 5 snapshots. The December 1 explanation repair selects the explicit model in explanationSetting. See backend/docs/verification/2026-12-01-context-repair.md. The API reads its environment at startup."
 }

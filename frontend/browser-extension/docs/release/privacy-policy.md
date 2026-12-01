@@ -1,5 +1,9 @@
 # Remember Me Privacy Policy
 
+## Online word lookup (source update)
+
+Online dictionary and single-word translation requests go directly to Remember Me on Tencent Cloud. Caddy processes connection information and strips account credentials. The backend checks its packaged English dictionary before contacting Free Dictionary for uncovered words. After consent and a click, the extension sends the word and selected sentence to the same Tencent-hosted service. Magpie routes the explanation to Zhipu GLM. Older extension versions reach the service through the Cloudflare lookup gateway.
+
 ## Local typing practice (0.1.7 source addition)
 
 Typing practice uses saved vocabulary/meanings locally. Starting, answering or

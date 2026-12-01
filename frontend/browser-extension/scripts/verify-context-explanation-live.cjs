@@ -3,7 +3,7 @@ const {chromium}=require(process.env.REMEMBERME_PLAYWRIGHT_PATH||'playwright');
 const {mkdtemp,mkdir,readFile,writeFile,rm}=require('node:fs/promises');
 const {execFileSync}=require('node:child_process');const {createServer}=require('node:http');
 const path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
-const root=path.resolve(__dirname,'..');const origin='https://rememberme-lookup.couplelabs.workers.dev';
+const root=path.resolve(__dirname,'..');const origin='https://rememberme.couplelabs.cn';
 (async()=>{
  const temporary=await mkdtemp(path.join(os.tmpdir(),'rememberme-live-explanation-'));
  const extension=path.join(temporary,'extension');await mkdir(extension);
@@ -23,7 +23,7 @@ const root=path.resolve(__dirname,'..');const origin='https://rememberme-lookup.
    assert.equal(rejected.status,503);assert.equal(rejected.data.error.code,'EXPLANATION_DISABLED');report.checks.push('Public off switch rejects source before inference');
   }else{
    server=createServer((_req,res)=>{res.writeHead(200,{'Content-Type':'text/html'});res.end('<!doctype html><html><title>Release sentence fixture</title><style>body{font:24px Georgia;background:#faf9f6;color:#243029;padding:80px}p{max-width:650px;line-height:1.7}</style><h1>Live sentence acceptance</h1><p>The <span id="word">bank</span> approved my mortgage.</p></html>');});await new Promise(r=>server.listen(0,'127.0.0.1',r));
-   const posts=[];context.on('request',req=>{if(req.url().endsWith('/context-explanation'))posts.push({url:req.url(),body:JSON.parse(req.postData())});});
+   const posts=[],capabilities=[];context.on('request',req=>{if(req.url().endsWith('/api/v1/public/lookup/capabilities'))capabilities.push(req.url());if(req.url().endsWith('/context-explanation'))posts.push({url:req.url(),body:JSON.parse(req.postData())});});
    const page=await context.newPage();await page.goto(`http://127.0.0.1:${server.address().port}/`);const cdp=await context.newCDPSession(page);
    const children=n=>[...(n.children||[]),...(n.shadowRoots||[])];const text=n=>(n.nodeType===3?n.nodeValue:'')+children(n).map(text).join(' ');
    const attrs=n=>Object.fromEntries((n.attributes||[]).reduce((a,v,i,all)=>{if(i%2===0)a.push([v,all[i+1]]);return a;},[]));
@@ -46,6 +46,7 @@ const root=path.resolve(__dirname,'..');const origin='https://rememberme-lookup.
    await page.keyboard.press('Escape');await page.locator('p').evaluate(p=>{p.innerHTML='We sat on the <span id="word">bank</span> of the river.';});
    await page.locator('#word').dblclick();await poll(async()=>/Explain this sentence/.test(await cardText()),'second entry');await click('Explain this sentence');await poll(async()=>/Meaning in this sentence/.test(await cardText()),'river explanation');
    assert.match(await cardText(),/河岸|岸边|河畔/);await page.screenshot({path:path.join(output,'live-river.png')});
+   assert.ok(capabilities.length>0 && capabilities.every(url=>url===origin+'/api/v1/public/lookup/capabilities'));
    assert.equal(posts.length,2);for(const item of posts){assert.equal(item.url,origin+'/api/v1/public/lookup/context-explanation');assert.deepEqual(Object.keys(item.body).sort(),['context','schemaVersion','target','word']);}
    assert.notEqual(posts[0].body.context,posts[1].body.context);report.checks.push('Exact ZIP: consent controls are separated, cancel sends no source; live finance/river meanings differ; exact source fields only');
    const popup=await context.newPage();await popup.goto(`chrome-extension://${id}/popup.html`);await popup.getByRole('button',{name:'Settings',exact:true}).click();await popup.getByRole('button',{name:'Disable sentence explanation',exact:true}).click();
