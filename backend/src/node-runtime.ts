@@ -7,6 +7,7 @@ import { MagpieCapacity } from './magpie-capacity';
 import { MagpieContextExplainer } from './context-explanation';
 import { MagpieTranslator } from './magpie';
 import { ServerDictionary, ServerTranslator, MyMemoryTranslator } from './lookup';
+import { DictionaryAssets } from './dictionary-assets';
 import { ServerWordNet } from './wordnet';
 import type { Bindings, Limiter } from './runtime';
 
@@ -61,8 +62,9 @@ export function createRuntime(options: {
       CLIENT_ORIGINS: config.CLIENT_ORIGINS || '',
       GITHUB_CLIENT_ID: config.GITHUB_CLIENT_ID || '', GITHUB_CLIENT_SECRET: config.GITHUB_CLIENT_SECRET || '',
       AUTH_LIMIT: new WindowLimiter(30), API_LIMIT: new WindowLimiter(300), LOOKUP_LIMIT: new WindowLimiter(30),
+      DICTIONARY_ASSETS: new DictionaryAssets(resolve(options.publicDirectory, existsSync(resolve(options.publicDirectory, 'dictionary/bundle.json')) ? 'dictionary' : '../resources/dictionaries')),
       DICTIONARY: new ServerDictionary(fetch, 6000, new ServerWordNet(existsSync(resolve(options.publicDirectory, 'dictionary/wordnet'))
-        ? resolve(options.publicDirectory, 'dictionary/wordnet') : resolve(options.publicDirectory, '../.build/dictionary/wordnet'))),
+        ? resolve(options.publicDirectory, 'dictionary/wordnet') : resolve(options.publicDirectory, '../resources/dictionaries/wordnet'))),
       TRANSLATOR: primary || config.MYMEMORY_ENABLED !== 'false'
         ? new ServerTranslator(primary, config.MYMEMORY_ENABLED === 'false' ? undefined : new MyMemoryTranslator()) : undefined,
       ASSETS: { fetch: () => new Response(homepage, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }) },

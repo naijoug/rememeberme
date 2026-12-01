@@ -215,7 +215,11 @@ async function lookupWord() {
     updateStatus();
   };
   await Promise.all([
-    requestDefinition(word, controller.signal).then(definition => {
+    requestDefinition(word, controller.signal, definition => {
+      if (!current()) return;
+      state.definition = { ...definition, ...(state.definition?.translation ? { translation: state.definition.translation } : {}) };
+      updateStatus();
+    }).then(definition => {
       if (!current()) return;
       state.definition = { ...definition, ...(state.definition?.translation ? { translation: state.definition.translation } : {}) };
     }).catch(error => {

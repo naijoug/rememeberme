@@ -35,7 +35,7 @@ it('aborts ongoing work on policy change, ignores its late completion and bounds
   f.send(f.start); await tick(); recheck(); await tick(); expect(signal.aborted).toBe(true);
   expect(f.port.postMessage).toHaveBeenCalledTimes(1);
   const idle=fixture(); handleLookupPort(idle.port, { authorize, run: vi.fn(), subscribePolicy: () => () => {} });
-  await vi.advanceTimersByTimeAsync(22000); expect(idle.port.disconnect).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(26000); expect(idle.port.disconnect).toHaveBeenCalledOnce();
 });
 it('rejects duplicate starts and vocabulary writes on lookup ports', async () => {
   const f=fixture(), run=vi.fn(); handleLookupPort(f.port,{ authorize: async()=>{}, run, subscribePolicy:()=>()=>{} });

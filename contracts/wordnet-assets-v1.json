@@ -1,5 +1,5 @@
 {
-  "sourcePath": "frontend/browser-extension/public/dictionary/wordnet",
+  "sourcePath": "backend/resources/dictionaries/wordnet",
   "files": {
     "00.json": "1ce8837e3e610ac33df8a4574a8e4b45d3ece724fcac08d788b8e817eacfcd51",
     "01.json": "b91302de5297a5f042eec29f05a4ce8c7bb918096ad2952700c119ad395c22ba",

@@ -40,7 +40,13 @@ private final class ReminderDelegate: NSObject, UNUserNotificationCenterDelegate
         }
         if value {
             do {
-                guard try await center.requestAuthorization(options: [.alert, .sound]) else {
+                let allowed: Bool = try await withCheckedThrowingContinuation { continuation in
+                    center.requestAuthorization(options: [.alert, .sound]) { @Sendable granted, error in
+                        if let error { continuation.resume(throwing: error) }
+                        else { continuation.resume(returning: granted) }
+                    }
+                }
+                guard allowed else {
                     enabled = false; message = "Notifications are disabled in system settings. Review remains available in the app."
                     defaults.set(false, forKey: "rememberme.reminders.enabled"); await reschedule(repository); return
                 }
@@ -56,40 +62,56 @@ private final class ReminderDelegate: NSObject, UNUserNotificationCenterDelegate
         defaults.set(parts.minute ?? 0, forKey: "rememberme.reminders.minute")
         await reschedule(repository)
     }
+    private func deliveredReviewIDs() async -> [String] {
+        await withCheckedContinuation { continuation in
+            center.getDeliveredNotifications { @Sendable notifications in
+                continuation.resume(returning: notifications.map { $0.request.identifier }.filter { $0.hasPrefix("rememberme-review-") })
+            }
+        }
+    }
+
     func switchVocabulary(_ repository: LocalRepository) async {
         guard !ProcessInfo.processInfo.arguments.contains("-rememberme-test-store") else { return }
         let token = UUID(); scheduleID = token
-        let delivered = await center.deliveredNotifications()
+        let delivered = await deliveredReviewIDs()
         guard scheduleID == token else { return }
-        center.removeDeliveredNotifications(withIdentifiers: delivered.map { $0.request.identifier }.filter { $0.hasPrefix("rememberme-review-") })
+        center.removeDeliveredNotifications(withIdentifiers: delivered)
         await reschedule(repository)
     }
     func reschedule(_ repository: LocalRepository) async {
         guard !ProcessInfo.processInfo.arguments.contains("-rememberme-test-store") else { return }
         let token = UUID(); scheduleID = token; scheduling = true
         defer { if scheduleID == token { scheduling = false } }
-        let pending = await center.pendingNotificationRequests()
+        let pending: [String] = await withCheckedContinuation { continuation in
+            center.getPendingNotificationRequests { @Sendable requests in
+                continuation.resume(returning: requests.map(\.identifier).filter { $0.hasPrefix("rememberme-review-") })
+            }
+        }
         guard scheduleID == token else { return }
-        center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("rememberme-review-") })
+        center.removePendingNotificationRequests(withIdentifiers: pending)
         guard enabled else {
-            let delivered = await center.deliveredNotifications()
-            if scheduleID == token { center.removeDeliveredNotifications(withIdentifiers: delivered.map { $0.request.identifier }.filter { $0.hasPrefix("rememberme-review-") }) }
+            let delivered = await deliveredReviewIDs()
+            if scheduleID == token { center.removeDeliveredNotifications(withIdentifiers: delivered) }
             return
         }
         if repository.owner != "anonymous" {
             guard let configuration = try? await repository.syncConfiguration(),
                   configuration.capabilities?.contains("reminder-device-v1") == true,
                   configuration.reminderDevice?.deviceId == configuration.deviceId else {
-                let delivered = await center.deliveredNotifications()
+                let delivered = await deliveredReviewIDs()
                 guard scheduleID == token else { return }
-                center.removeDeliveredNotifications(withIdentifiers: delivered.map { $0.request.identifier }.filter { $0.hasPrefix("rememberme-review-") })
+                center.removeDeliveredNotifications(withIdentifiers: delivered)
                 message = "Choose this device for account reminders while online. Other selected devices cancel when they reconnect."
                 return
             }
         }
-        let authorization = await center.notificationSettings().authorizationStatus
+        let authorized: Bool = await withCheckedContinuation { continuation in
+            center.getNotificationSettings { @Sendable settings in
+                continuation.resume(returning: settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional)
+            }
+        }
         guard scheduleID == token else { return }
-        guard authorization == .authorized || authorization == .provisional else {
+        guard authorized else {
             message = "Allow notifications in system settings to receive reminders."; return
         }
         do {
@@ -107,8 +129,14 @@ private final class ReminderDelegate: NSObject, UNUserNotificationCenterDelegate
                 content.title = "Remember Me"; content.body = "Take a moment to review your vocabulary. Open the app for the current queue."
                 content.sound = .default; content.userInfo = ["destination": "review"]
                 let id = "rememberme-review-" + token.uuidString + "-" + String(date.timeIntervalSince1970)
-                try await center.add(UNNotificationRequest(identifier: id, content: content,
-                    trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)))
+                let request = UNNotificationRequest(identifier: id, content: content,
+                    trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                    center.add(request) { @Sendable error in
+                        if let error { continuation.resume(throwing: error) }
+                        else { continuation.resume() }
+                    }
+                }
                 if scheduleID != token || !enabled { center.removePendingNotificationRequests(withIdentifiers: [id]); return }
             }
             message = "Reminders scheduled from this device’s local vocabulary. Other devices may need a separate update."

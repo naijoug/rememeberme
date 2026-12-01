@@ -44,7 +44,7 @@ watch(() => [props.word, retryVersion.value] as const, async ([word], _, cleanup
   cleanup(() => controller.abort());
   phoneticsLoading.value = true;
   try {
-    const data = await lookupPhonetics(word, controller.signal);
+    const data = await lookupPhonetics(word, controller.signal, value => { if (!controller.signal.aborted) transcriptions.value = value; });
     if (!controller.signal.aborted) transcriptions.value = data;
   } catch {
     if (!controller.signal.aborted) phoneticsError.value = 'Phonetics unavailable.';

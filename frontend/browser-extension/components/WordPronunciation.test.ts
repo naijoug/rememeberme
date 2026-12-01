@@ -51,7 +51,7 @@ describe('word pronunciation', () => {
     expect(button('US').textContent?.trim()).toBe('');
     expect(button('UK').textContent?.trim()).toBe('');
     expect(button('US').parentElement?.querySelector('.phonetic')?.textContent).toBe('/ˈtɹɪk/');
-    expect(requestPhonetics).toHaveBeenCalledWith('trick', expect.any(AbortSignal));
+    expect(requestPhonetics).toHaveBeenCalledWith('trick', expect.any(AbortSignal), expect.any(Function));
   });
 
   it('ignores stale phonetics after a new word, keeps playback available on failure and retries', async () => {

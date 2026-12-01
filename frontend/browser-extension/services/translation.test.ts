@@ -3,6 +3,7 @@ import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { TranslationService, TRANSLATION_TIMEOUT_MS } from './translation';
 import { TranslationCache, TRANSLATION_CACHE_MAX_AGE_MS } from './translation-cache';
 
+vi.mock('./server-lookup', () => ({ serverLookup: { translation: async () => null } }));
 const api = vi.hoisted(() => ({ getItem: vi.fn(async (): Promise<unknown> => null), setItem: vi.fn() }));
 vi.mock('wxt/utils/storage', () => ({ storage: api }));
 const caches: TranslationCache[] = [];

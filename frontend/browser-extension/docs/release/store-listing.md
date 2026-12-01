@@ -1,4 +1,7 @@
-# Chrome Web Store materials — 0.1.7 candidate
+# Chrome Web Store materials — 0.1.8 candidate
+
+Candidate addition: Dictionaries are now hosted by Remember Me. Fresh cached lookups and saved vocabulary work locally; uncached English, Chinese and IPA queries require internet access. Practice uses saved meanings and cached IPA without fetching new data. Full dictionary updates no longer require an extension download. Keep optional GitHub synchronization and sentence-explanation disclosures. This is prepared copy, not a published listing.
+
 
 Add to the current account-enabled listing: Practice your saved words in a full tab
 with direct Copy typing, automatic word progression, pronunciation, optional Spelling,

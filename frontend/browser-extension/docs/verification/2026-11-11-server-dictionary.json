@@ -1,0 +1,39 @@
+{
+  "date": "2026-11-11",
+  "status": "local implementation verified; production deployment pending",
+  "extensionVersion": "0.1.8",
+  "bundleVersion": "940533c53dd1d1a6996265707cdd0c8013c610fc3109791d5c32c09caf78be5f",
+  "artifact": {
+    "zipBytes": 169154,
+    "extractedBytes": 498944,
+    "files": 16,
+    "sha256": "63b48bd41c701075e64f56f00127dd6beec3f890dac73c8f058fda4940afc992"
+  },
+  "movedAssetsByteIdentical": 594,
+  "checks": {
+    "extensionTests": 425,
+    "backendTests": 160,
+    "typechecks": [
+      "extension vue-tsc",
+      "backend Node TypeScript",
+      "gateway TypeScript"
+    ],
+    "backendArchive": "extracted startup, entry/catalog, auth boundary, WAL backup and restore passed",
+    "browser": "151.0.7922.34",
+    "browserChecks": [
+      "One cold entry request serves English, Chinese and exact IPA through real gateway, bridge and Node; no provider request.",
+      "Closed-shadow selection card renders the server result; synthetic imports preserve fractional counts and unsafe source text.",
+      "Cache survives a real browser process restart; offline lookup and vocabulary exports preserve data.",
+      "Offline practice completes using cached IPA and saved meanings, with no lookup request and unchanged export.",
+      "An uncached offline word reports an error rather than a fabricated pronunciation."
+    ],
+    "localFeedback": "existing service restarted for changed package fingerprint; status healthy",
+    "backendVerification": "Complete suite 159 passed; final gateway/bridge 9 passed including one new cancellation test."
+  },
+  "limits": [
+    "No production deployment, public endpoint acceptance or Chrome Web Store release performed.",
+    "No claim that everyday Chrome loaded the new build; no real vocabulary used.",
+    "Local performance is not public network latency or production memory acceptance."
+  ],
+  "backendArchiveSha256": "c6d359c6ed1bd5543a4af13dbedf420cb6073d183db23dc3ce70f2e16953d9f7"
+}

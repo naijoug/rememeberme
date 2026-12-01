@@ -1,4 +1,5 @@
-import manifest from '../public/dictionary/rememberme/manifest.json';
+import { reactive } from 'vue';
+import { validCatalog, CATEGORY_KEYS, type Catalog } from '../../../contracts/dictionary-lookup';
 import { isEnglishWord } from './word-utils';
 
 export const CATEGORY_LABELS = { ket: 'KET', cet4: '四级', cet6: '六级', tem8: '专八', toefl: '托福', ielts: '雅思' } as const;
@@ -39,4 +40,32 @@ export function createCategoryIndex(input: unknown, packagedWords: Record<string
     matches(input: string, category: string) { return category === '' || membership.get(input.trim().toLowerCase())?.has(category as DictionaryCategory) === true; },
   };
 }
-export const dictionaryCategories = createCategoryIndex((manifest as { categories?: unknown }).categories, manifest.words);
+const state = reactive<{ catalog?: Catalog; status: 'idle' | 'loading' | 'ready' | 'error' }>({ status: 'idle' });
+let pending: Promise<void> | undefined, checked = 0;
+export const dictionaryCategories = {
+  get categories() { return state.catalog?.categories ?? []; },
+  get status() { return state.status; },
+  forWord(input: string) {
+    const mask = state.catalog?.membership[input.trim().toLowerCase()] ?? 0;
+    return (state.catalog?.categories ?? []).filter(c => (mask & (1 << CATEGORY_KEYS.indexOf(c.category))) !== 0);
+  },
+  matches(input: string, category: string) {
+    return !category || !state.catalog || this.forWord(input).some(c => c.category === category);
+  },
+  ensure(): Promise<void> {
+    if (pending) return pending;
+    if (Date.now() - checked < 60_000) return Promise.resolve();
+    checked = Date.now(); state.status = 'loading';
+    pending = (async () => {
+      let timer: ReturnType<typeof setTimeout>;
+      try {
+        const reply = await Promise.race([browser.runtime.sendMessage({ type: 'LOOKUP_CATALOG' }),
+          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Word lists unavailable')), 4500); })]);
+        if (!reply?.success || !validCatalog(reply.data)) throw new Error('Invalid catalog');
+        state.catalog = reply.data; state.status = 'ready';
+      } catch { state.status = 'error'; }
+      finally { clearTimeout(timer!); pending = undefined; }
+    })();
+    return pending;
+  },
+};

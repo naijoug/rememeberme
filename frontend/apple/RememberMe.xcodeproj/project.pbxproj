@@ -68,7 +68,7 @@
 		2E80E165C48F9E1287AE0525 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		37C6A99DDCC8A09898DE5A65 /* RememberMeiOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = RememberMeiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		6AABB293501D7C0A70C1B827 /* RememberMeiOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RememberMeiOSApp.swift; sourceTree = "<group>"; };
-		B6B41E05C8C62FA7AB005A04 /* wordnet */ = {isa = PBXFileReference; lastKnownFileType = folder; name = wordnet; path = "../browser-extension/public/dictionary/wordnet"; sourceTree = SOURCE_ROOT; };
+		B6B41E05C8C62FA7AB005A04 /* wordnet */ = {isa = PBXFileReference; lastKnownFileType = folder; name = wordnet; path = "../../backend/resources/dictionaries/wordnet"; sourceTree = SOURCE_ROOT; };
 		C1FEACE11825A7D314152640 /* MacUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacUpdater.swift; sourceTree = "<group>"; };
 		C2ABC7BA0D55F0F822E9CE75 /* ThirdPartyNotices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ThirdPartyNotices.txt; sourceTree = "<group>"; };
 		CAC906C9C9543A46BC4F0517 /* VocabularyUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabularyUITests.swift; sourceTree = "<group>"; };
