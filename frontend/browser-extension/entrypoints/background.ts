@@ -22,6 +22,7 @@ import {
   handleContextMenuClick,
 } from '~/services/context-menu-handler';
 import { cloudVocabulary as storageService } from '~/services/cloud-vocabulary';
+import { backendClient } from '~/services/backend-client';
 import { handleCloudMessage } from '~/services/cloud-messages';
 import { handlePracticeMessage } from '~/services/practice-handler';
 import { handleBackgroundRequest } from '~/services/background-handler';
@@ -33,6 +34,9 @@ import { siteSettings, SITE_SETTINGS_KEY } from '~/services/site-settings';
 import { checkPageSitePolicy, handleSiteMessage, senderPageURL } from '~/services/site-messages';
 
 export default defineBackground(() => {
+  if (ACCOUNT_SYNC_ENABLED) {
+    void backendClient.current().catch(() => console.warn('Account storage initialization will be retried.'));
+  }
   storageService.onPracticeChange(() => { void browser.runtime.sendMessage({ type: 'PRACTICE_CHANGED' }).catch(() => {}); });
   storage.watch(EXPLANATION_CONSENT_KEY, value => { if (!explanationConsent(value)) contextExplanationService.clear(); });
   browser.runtime.onConnect.addListener(port => {

@@ -2,7 +2,14 @@ import { ApiError, object } from '../../contracts/api-v1';
 import { EXPLANATION_VERSION, isContextExplanation, isContextExplanationInput, type ContextExplanation, type ContextExplanationInput } from '../../contracts/context-explanation';
 import { MagpieCapacity } from './magpie-capacity';
 
+function providerPauseMs(retryAfter: string | null): number {
+  const now = Date.now();
+  const delay = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter ?? '') - now;
+  return Number.isFinite(delay) ? Math.min(7 * 86_400_000, Math.max(1000, delay)) : 60_000;
+}
+
 export class MagpieContextExplainer {
+  private retryProviderAt = 0;
   private base: URL;
   private capacity: MagpieCapacity;
   constructor(private options: { baseURL: string; key: string; model: string; fetch?: typeof fetch; timeoutMs?: number; capacity?: MagpieCapacity }) {
@@ -12,11 +19,18 @@ export class MagpieContextExplainer {
       !options.key.trim() || !options.model.trim()) throw new Error('Invalid private explanation configuration');
     this.capacity = options.capacity ?? new MagpieCapacity();
   }
+  get available(): boolean { return Date.now() >= this.retryProviderAt; }
+
   async explain(input: ContextExplanationInput, signal?: AbortSignal): Promise<ContextExplanation> {
     if (!isContextExplanationInput(input)) throw new ApiError('EXPLANATION_INVALID_INPUT');
     if (signal?.aborted) throw new ApiError('EXPLANATION_CANCELLED', 499);
+    const started = Date.now();
+    if (!this.available) throw new ApiError('EXPLANATION_PROVIDER_BUSY', 503, true);
     const release = this.capacity.acquire('explanation');
-    if (!release) throw new ApiError('EXPLANATION_BUSY', 503, true);
+    if (!release) {
+      console.warn(JSON.stringify({ event: 'explanation_busy', reason: 'local_capacity', durationMs: Date.now() - started }));
+      throw new ApiError('EXPLANATION_BUSY', 503, true);
+    }
     const controller = new AbortController();
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     const cancel = () => { controller.abort(new ApiError('EXPLANATION_CANCELLED', 499)); void reader?.cancel().catch(() => {}); };
@@ -40,7 +54,16 @@ export class MagpieContextExplainer {
           ] }),
         });
         if (controller.signal.aborted) { void response.body?.cancel().catch(() => {}); controller.signal.throwIfAborted(); }
-        if (!response.ok) { void response.body?.cancel().catch(() => {}); throw new ApiError(response.status === 429 ? 'EXPLANATION_BUSY' : 'EXPLANATION_UNAVAILABLE', 503, true); }
+        if (!response.ok) {
+          void response.body?.cancel().catch(() => {});
+          if (response.status === 429) {
+            const pauseMs = providerPauseMs(response.headers.get('Retry-After'));
+            this.retryProviderAt = Date.now() + pauseMs;
+            console.warn(JSON.stringify({ event: 'explanation_busy', reason: 'upstream_429', durationMs: Date.now() - started, pauseMs }));
+            throw new ApiError('EXPLANATION_PROVIDER_BUSY', 503, true);
+          }
+          throw new ApiError('EXPLANATION_UNAVAILABLE', 503, true);
+        }
         if (!response.headers.get('content-type')?.includes('application/json') || !response.body) { void response.body?.cancel().catch(() => {}); throw new ApiError('EXPLANATION_INVALID_RESPONSE', 502); }
         reader = response.body.getReader();
         const chunks: Uint8Array[] = []; let length = 0;

@@ -288,3 +288,8 @@ The catalog carries six fixed category IDs, validated coverage counts and HTTPS 
 Category badge layout belongs in `assets/paper-sage.css`, which
 `entrypoints/content.ts` injects into its closed ShadowRoot; Vue component-scoped
 styles alone do not reach that root.
+
+
+## Browser 0.1.10 session storage
+
+The background worker stores the device session and pending refresh request ID in a dedicated extension-origin IndexedDB database (`rememberme-account-session-v1`). Startup atomically initializes the private record from the historical WXT `local:backendConnection` key before removing the old copy. On restart an existing private record takes precedence, including a signed-out tombstone. Appearance and website settings remain available to content scripts; vocabulary import/export continues to use its own store.

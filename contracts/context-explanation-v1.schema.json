@@ -120,6 +120,7 @@
                 "EXPLANATION_INVALID_INPUT",
                 "EXPLANATION_INVALID_RESPONSE",
                 "EXPLANATION_BUSY",
+                "EXPLANATION_PROVIDER_BUSY",
                 "EXPLANATION_TIMEOUT",
                 "EXPLANATION_UNAVAILABLE",
                 "EXPLANATION_CANCELLED",

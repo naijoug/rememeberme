@@ -1,20 +1,29 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { apiOrigin, BackendClient, type Connection } from './backend-client';
-const disk = vi.hoisted(() => ({ value: undefined as unknown, failWrite: false }));
+const disk = vi.hoisted(() => ({ value: undefined as unknown, legacy: undefined as unknown, failWrite: false, failRemoval: false }));
 vi.mock('wxt/utils/storage', () => ({ storage: {
-  getItem: async () => structuredClone(disk.value),
-  setItem: async (_key: string, value: unknown) => {
+  getItem: async () => structuredClone(disk.legacy),
+  removeItem: async () => {
+    if (disk.failRemoval) { disk.failRemoval = false; throw new Error('Synthetic removal failure'); }
+    disk.legacy = undefined;
+  },
+} }));
+vi.mock('./vocabulary-db', () => ({ VocabularyDB: class {
+  async initialize(_key: string, value: unknown) {
+    if (disk.value === undefined) await this.write(_key, value);
+    return structuredClone(disk.value);
+  }
+  async write(_key: string, value: unknown) {
     if (disk.failWrite) { disk.failWrite = false; throw new Error('Synthetic disk failure'); }
     disk.value = structuredClone(value);
-  },
-  removeItem: async () => { disk.value = undefined; },
+  }
 } }));
 const pair = () => ({
   userId: 'synthetic-user', deviceId: 'synthetic-device', accessToken: 'a'.repeat(43),
   refreshToken: 'b'.repeat(43), accessExpiresAtMs: Date.now() - 1, refreshExpiresAtMs: Date.now() + 86_400_000,
 });
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-beforeEach(() => { disk.value = { origin: 'https://api.example.test', credentials: pair() }; disk.failWrite = false; });
+beforeEach(() => { disk.value = { origin: 'https://api.example.test', credentials: pair() }; disk.failWrite = false; disk.legacy = undefined; disk.failRemoval = false; });
 afterEach(() => vi.unstubAllGlobals());
 
 it('shares refresh, scopes bearer credentials to the configured origin and sends exact frozen bytes', async () => {
@@ -53,7 +62,7 @@ it('disconnects while offline and rejects a late refresh without saving credenti
   await client.disconnect();
   release(reply({ ...pair(), accessExpiresAtMs: Date.now() + 900_000 }));
   await expect(request).rejects.toThrow('connection changed');
-  expect(disk.value).toBeUndefined(); expect(await client.current()).toBeUndefined();
+  expect(disk.value).toBeNull(); expect(await client.current()).toBeUndefined();
 });
 
 it('validates PKCE and the exact browser callback before exchanging a one-time code', async () => {
@@ -126,11 +135,11 @@ it('logs out using the refresh token even when access has expired and reports of
   const init = fetch.mock.calls[0][1]!;
   expect(JSON.parse(String(init.body))).toEqual({ refreshToken: pair().refreshToken });
   expect(new Headers(init.headers).has('Authorization')).toBe(false);
-  expect(disk.value).toBeUndefined();
+  expect(disk.value).toBeNull();
   disk.value = { origin: 'https://api.example.test', credentials: pair() };
   fetch.mockRejectedValue(new TypeError('offline'));
   expect(await new BackendClient().disconnect()).toBe(false);
-  expect(disk.value).toBeUndefined();
+  expect(disk.value).toBeNull();
 });
 
 it('blocks sign-in before launching OAuth when the server lacks safe session support', async () => {
@@ -138,5 +147,26 @@ it('blocks sign-in before launching OAuth when the server lacks safe session sup
   const launch = vi.fn(); vi.stubGlobal('browser', { identity: { launchWebAuthFlow: launch } });
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply({ apiVersion: 1 })));
   await expect(new BackendClient().signIn('https://api.example.test')).rejects.toThrow('server update');
-  expect(launch).not.toHaveBeenCalled(); expect(disk.value).toBeUndefined();
+  expect(launch).not.toHaveBeenCalled(); expect(disk.value).toBeNull();
+});
+
+it('keeps the old session until its private copy commits and retries interrupted cleanup', async () => {
+  disk.legacy = disk.value;
+  disk.value = undefined;
+  disk.failWrite = true;
+  const client = new BackendClient();
+  await expect(client.current()).rejects.toThrow('disk failure');
+  expect(disk.legacy).toBeDefined();
+  disk.failRemoval = true;
+  await expect(client.current()).rejects.toThrow('removal failure');
+  expect(disk.value).toEqual(disk.legacy);
+  await expect(client.current()).resolves.toEqual(disk.value);
+  expect(disk.legacy).toBeUndefined();
+});
+
+it('does not revive an old local token over a private logged-out session', async () => {
+  disk.legacy = disk.value;
+  disk.value = null;
+  expect(await new BackendClient().current()).toBeUndefined();
+  expect(disk.legacy).toBeUndefined();
 });

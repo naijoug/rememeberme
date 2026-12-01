@@ -1,4 +1,5 @@
 import { storage } from 'wxt/utils/storage';
+import { VocabularyDB } from './vocabulary-db';
 
 export interface DeviceCredentials {
   userId: string; deviceId: string; accessToken: string; refreshToken: string;
@@ -8,7 +9,8 @@ export interface Connection { origin: string; credentials: DeviceCredentials; re
 export class BackendError extends Error {
   constructor(readonly status: number, readonly code: string, readonly retryable = false) { super(code); }
 }
-const CONNECTION = 'local:backendConnection';
+const LEGACY_CONNECTION = 'local:backendConnection';
+const CURRENT = 'current';
 function credentials(value: unknown): value is DeviceCredentials {
   if (!value || typeof value !== 'object') return false;
   const v = value as DeviceCredentials;
@@ -33,6 +35,9 @@ async function digest(value: string): Promise<string> {
 function random(): string { return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 
 export class BackendClient {
+  // The background worker owns this extension-origin database. Page content scripts
+  // can read site preferences from chrome.storage.local, but cannot open this DB.
+  constructor(private sessions = new VocabularyDB('rememberme-account-session-v1')) {}
   private connection?: Connection;
   private loaded?: Promise<void>;
   private generation = 0;
@@ -45,12 +50,16 @@ export class BackendClient {
   }
   private async load() {
     await (this.loaded ??= (async () => {
-      const stored = await storage.getItem<Connection>(CONNECTION);
+      const legacy = await storage.getItem<Connection>(LEGACY_CONNECTION);
+      // initialize atomically prefers the existing private record (including a logged-out null).
+      // Remove the old copy only after the private transaction has committed.
+      const stored = await this.sessions.initialize<Connection | null>(CURRENT, legacy ?? null);
+      if (legacy != null) await storage.removeItem(LEGACY_CONNECTION);
       try {
         if (stored && credentials(stored.credentials) && apiOrigin(stored.origin) === stored.origin
           && (stored.refreshRequestId === undefined || /^[A-Za-z0-9_-]{43}$/.test(stored.refreshRequestId))) this.connection = stored;
       } catch { /* Ignore malformed connection settings without touching vocabulary. */ }
-    })());
+    })().catch(error => { this.loaded = undefined; throw error; }));
   }
   async current(): Promise<Connection | undefined> { await this.load(); return this.connection ? structuredClone(this.connection) : undefined; }
   private async response(origin: string, path: string, init: RequestInit): Promise<unknown> {
@@ -79,7 +88,7 @@ export class BackendClient {
     const connection = this.connection, generation = this.generation;
     const active = () => { if (generation !== this.generation || connection !== this.connection) throw new Error('Account connection changed.'); };
     const persist = () => this.serialize(async () => {
-      active(); await storage.setItem(CONNECTION, connection); active(); this.dirty = false;
+      active(); await this.sessions.write(CURRENT, connection); active(); this.dirty = false;
     });
     if (this.dirty) await persist();
     const refresh = async () => {
@@ -153,7 +162,7 @@ export class BackendClient {
       const connection = { origin, credentials: pair };
       await this.serialize(async () => {
         if (generation !== this.generation) throw new Error('Account connection changed.');
-        await storage.setItem(CONNECTION, connection);
+        await this.sessions.write(CURRENT, connection);
         if (generation !== this.generation) throw new Error('Account connection changed.');
         this.connection = connection; this.generation++; this.dirty = false;
       });
@@ -165,7 +174,7 @@ export class BackendClient {
     // Local disconnection must still work while the server is unreachable.
     this.connection = undefined; this.generation++; this.dirty = false;
     this.refresh = undefined;
-    await this.serialize(() => storage.removeItem(CONNECTION));
+    await this.serialize(() => this.sessions.write(CURRENT, null));
     if (!connection) return true;
     try {
       await this.response(connection.origin, '/api/v1/auth/logout', {
