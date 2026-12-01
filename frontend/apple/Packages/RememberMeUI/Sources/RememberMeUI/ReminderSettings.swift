@@ -40,7 +40,13 @@ private final class ReminderDelegate: NSObject, UNUserNotificationCenterDelegate
         }
         if value {
             do {
-                guard try await center.requestAuthorization(options: [.alert, .sound]) else {
+                let allowed: Bool = try await withCheckedThrowingContinuation { continuation in
+                    center.requestAuthorization(options: [.alert, .sound]) { @Sendable granted, error in
+                        if let error { continuation.resume(throwing: error) }
+                        else { continuation.resume(returning: granted) }
+                    }
+                }
+                guard allowed else {
                     enabled = false; message = "Notifications are disabled in system settings. Review remains available in the app."
                     defaults.set(false, forKey: "rememberme.reminders.enabled"); await reschedule(repository); return
                 }
@@ -123,8 +129,14 @@ private final class ReminderDelegate: NSObject, UNUserNotificationCenterDelegate
                 content.title = "Remember Me"; content.body = "Take a moment to review your vocabulary. Open the app for the current queue."
                 content.sound = .default; content.userInfo = ["destination": "review"]
                 let id = "rememberme-review-" + token.uuidString + "-" + String(date.timeIntervalSince1970)
-                try await center.add(UNNotificationRequest(identifier: id, content: content,
-                    trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)))
+                let request = UNNotificationRequest(identifier: id, content: content,
+                    trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                    center.add(request) { @Sendable error in
+                        if let error { continuation.resume(throwing: error) }
+                        else { continuation.resume() }
+                    }
+                }
                 if scheduleID != token || !enabled { center.removePendingNotificationRequests(withIdentifiers: [id]); return }
             }
             message = "Reminders scheduled from this device’s local vocabulary. Other devices may need a separate update."
