@@ -212,7 +212,7 @@ Phonetic transcriptions appear beneath a word as **🇺🇸 IPA 🔊 / 🇬🇧 
 ## Backend connection
 
 Build/deploy the API using [Tencent deployment](../../backend/docs/tencent-deployment.md).
-The Chrome release uses a fixed HTTPS lookup gateway backed by a dedicated persistent Cloudflare tunnel to the Tencent API. The service address is internal in `config/backend.ts`; users neither enter nor see it. English WordNet hits stay local; misses and Chinese translation call word-only routes without credentials. The gateway's HTTPS hostname survives connector restarts. `/privacy` hosts the published policy.
+The extension sends online word requests to `https://rememberme.couplelabs.cn/api/v1/public/lookup/` over HTTPS without credentials. Packaged dictionary hits stay local. Sentence explanation and its capability check use the same direct HTTPS origin. The published privacy policy remains on the personal Cloudflare Worker.
 
 Current source enables optional GitHub login/synchronization and identity/alarms permissions after local verification. The account panel displays the GitHub username and previews new/skipped device words before copying. Signing in enables account sync automatically; copying pre-sign-in words still requires confirmation. Updated backend session capabilities are required. Previously published packages may still disable this feature. Hosted OAuth/cross-client acceptance is separate from this source enablement; see [session and migration verification](docs/verification/2026-10-25-account-sessions.md). The publisher is naijoug, with GitHub Issues support. See [Chrome release materials](docs/release/README.md) and dated verification for actual acceptance results and external store steps.
 

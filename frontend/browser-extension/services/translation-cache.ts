@@ -1,5 +1,4 @@
 import { storage } from 'wxt/utils/storage';
-import { LOOKUP_SERVICE_ORIGIN } from '~/config/backend';
 import type { Translation } from '~/types';
 import { isTranslation } from './definition-utils';
 import { isEnglishWord } from './word-utils';
@@ -13,7 +12,9 @@ export interface TranslationCacheEntry {
   key: string; word: string; format: 1; translation: Translation;
   timestamp: number; lastUsed: number; legacyAnonymous?: boolean;
 }
-export const translationCacheKey = (word: string) => JSON.stringify([LOOKUP_SERVICE_ORIGIN, 'public:v3', 'zh-CN', word]);
+// Both routes serve the same anonymous translations. Retain the released IndexedDB keys.
+const publicTranslationCacheOrigin = 'https://rememberme-lookup.couplelabs.workers.dev';
+export const translationCacheKey = (word: string) => JSON.stringify([publicTranslationCacheOrigin, 'public:v3', 'zh-CN', word]);
 export const translationCacheFresh = (entry: TranslationCacheEntry, now = Date.now()) =>
   now - entry.timestamp < (entry.translation.source === 'mymemory' && !entry.legacyAnonymous ? 3_600_000 : 7 * 86_400_000);
 function valid(entry: unknown, word: string): entry is TranslationCacheEntry {

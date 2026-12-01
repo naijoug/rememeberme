@@ -1,0 +1,58 @@
+route /api/v1/public/lookup/* {
+	@lookup path /api/v1/public/lookup/capabilities /api/v1/public/lookup/dictionary /api/v1/public/lookup/translation /api/v1/public/lookup/context-explanation
+	@query expression `{http.request.uri.query} != ""`
+	@allowedOrigin header_regexp Origin ^(?:chrome-extension://[a-p]{32}|https://rememberme\.couplelabs\.cn)$
+	@badOrigin {
+		header Origin *
+		not header_regexp Origin ^(?:chrome-extension://[a-p]{32}|https://rememberme\.couplelabs\.cn)$
+	}
+	@preflight method OPTIONS
+	@readPreflight {
+		method OPTIONS
+		path /api/v1/public/lookup/capabilities
+		header Access-Control-Request-Method GET
+	}
+	@writePreflight {
+		method OPTIONS
+		path /api/v1/public/lookup/dictionary /api/v1/public/lookup/translation /api/v1/public/lookup/context-explanation
+		header Access-Control-Request-Method POST
+	}
+	@badHeaders {
+		header Access-Control-Request-Headers *
+		not header_regexp Access-Control-Request-Headers (?i)^\s*(?:accept|content-type)(?:\s*,\s*(?:accept|content-type))*\s*$
+	}
+	header Cache-Control no-store
+	header X-Content-Type-Options nosniff
+	header Referrer-Policy no-referrer
+	header Content-Type application/json
+	respond @query `{"error":{"code":"NOT_FOUND"}}` 404
+	handle @lookup {
+		route {
+			header +Vary Origin
+			respond @badOrigin `{"error":{"code":"ORIGIN_REJECTED"}}` 403
+			header @allowedOrigin Access-Control-Allow-Origin {http.request.header.Origin}
+			handle @preflight {
+				route {
+					respond @badHeaders `{"error":{"code":"ORIGIN_REJECTED"}}` 403
+					header Access-Control-Allow-Headers "Content-Type,Accept"
+					header @readPreflight Access-Control-Allow-Methods "GET,OPTIONS"
+					respond @readPreflight 204
+					header @writePreflight Access-Control-Allow-Methods "POST,OPTIONS"
+					respond @writePreflight 204
+					respond `{"error":{"code":"ORIGIN_REJECTED"}}` 403
+				}
+			}
+			reverse_proxy 127.0.0.1:8788 {
+				# The bridge accepts only this address for the backend's per-IP limiter.
+				header_up CF-Connecting-IP {http.request.remote.host}
+				header_up -Origin
+				header_up -Cookie
+				header_up -Authorization
+				transport http {
+					response_header_timeout 21s
+				}
+			}
+		}
+	}
+	respond `{"error":{"code":"NOT_FOUND"}}` 404
+}
