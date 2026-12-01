@@ -21,7 +21,7 @@ rememberme/
 │   │   ├── services/               # Messaging, storage, lookup and theme logic
 │   │   ├── types/                  # Data and message contracts
 │   │   ├── assets/                 # Shared UI styles and page-host positioning
-│   │   ├── public/                 # Packaged icons and WordNet dictionary data
+│   │   ├── public/                 # Packaged icons; dictionaries are backend resources
 │   │   ├── config/                 # Local feedback constants
 │   │   ├── scripts/                # Dictionary generation and development tools
 │   │   ├── preview/                # Component preview with sample data
@@ -55,22 +55,19 @@ flowchart TD
     Words -->|Explicit account copy and enable| API[Node API on Tencent Lighthouse]
     Mac[macOS client and durable local store] -->|Authenticated sync| API
     API --> SQLite[SQLite WAL database]
-    Background --> English[English lookup service]
-    English --> Reviewed[Approved Remember Me shards]
-    Reviewed -->|English miss or failure| WordNet[Packaged WordNet shards]
-    WordNet -->|Miss or local failure; no login| API
-    API --> Online[Free Dictionary API]
-    Background --> Chinese[Chinese translation service]
-    Chinese --> Reviewed
-    Reviewed -->|Chinese miss or failure| Cache[IndexedDB: rememberme-translation-cache-v1]
-    Cache -->|Miss or eligible refresh; no login| API
-    API -->|Configured private provider| Provider[Magpie or legacy Hermes]
-    Provider -->|Provider failure; server fallback| MyMemory[MyMemory API]
+    Background --> Cache[Bounded persistent query cache]
+    Cache -->|Miss or refresh| API
+    API --> Reviewed[Approved bilingual dictionary]
+    Reviewed -->|English miss| WordNet[Server WordNet]
+    API --> IPA[Server IPA and category catalog]
+    API -->|Missing fields only| Online[Existing provider fallbacks]
+
 ```
 
 The background is part of the installed extension. It owns the vocabulary queue and provider requests; it is not a remote server. The content script extracts the selected sentence and URL and mounts its Vue card inside a closed ShadowRoot. The toolbar popup uses the same UI components/styles for the vocabulary list and reading view. Both use runtime messages for vocabulary operations. The browser context-menu handler runs in the background and uses the same storage service.
 
-English and Chinese lookup are independent. Browser-packaged English hits stay local; all online browser lookup uses the fixed product service without a user API input or login. Public routes accept only the selected word and Chinese target, with exact CORS/IP limits. Server English uses the identical WordNet assets before Free Dictionary API; Chinese uses the configured private provider (Magpie, or legacy Hermes) with server-side MyMemory fallback. Account synchronization remains separately authenticated and opt-in. The automatic-lookup release is activated and passed host-local HTTPS acceptance; the canonical origin is still blocked by filing. A temporary lookup-only Cloudflare tunnel now serves browser lookup, with its internal origin separate from account sync. Actual Chrome selection passed. Native English/disconnected Chinese paths retain their existing providers. This extension is not fully offline.
+Browser 0.1.8 combines English, Chinese and exact IPA into a cached entry request. Server resources are sealed under `backend/resources/dictionaries`; the extension does not package them. Missing fields retain the old public provider fallbacks. Ordinary requests contain only a selected word and Chinese target, never page context or a vocabulary list. A compact public catalog is downloaded to classify saved words locally. Saved snapshots and cache-only practice remain usable offline. New entry/catalog routes must be deployed before the lightweight client; source implementation is not hosted acceptance. Native lookup providers and authenticated account synchronization remain separate. See the [server dictionary plan](server-dictionary-implementation-plan.md).
+
 
 ## State ownership and compatibility
 
@@ -79,10 +76,10 @@ English and Chinese lookup are independent. Browser-packaged English hits stay l
 | IndexedDB partitions | Background cloud repository; anonymous/account entries, outbox/checkpoints and recovery archives | Selected live entries export as the compatible plain array |
 | `local:words` | Retained original upgrade snapshot | Migration retains it; not overwritten by later account/local writes |
 | `local:backendConnection` | Origin-scoped background device credentials | Excluded from exports |
-| IndexedDB `rememberme-translation-cache-v1` | Background translation service; at most 10,000 entries, seven-day primary / one-hour public MyMemory freshness, 30-day maximum age | Excluded from vocabulary exports |
+| IndexedDB query caches | `rememberme-lookup-cache-v1`: 5,000 words / 20 MiB payloads; the old translation database is read-only compatibility storage | Excluded from vocabulary exports |
 | `local:translationCache` | Retained one-time migration source for the IndexedDB translation cache | Excluded from vocabulary exports |
 | `local:appearance` | Theme service; read/watched by page and popup, written by the popup | Excluded from vocabulary exports |
-| English lookup results and parsed reviewed/WordNet shards | Background memory; lost when that runtime restarts | Excluded from vocabulary exports |
+| Parsed dictionary shards | Node server memory; versioned files live in backend resources | Excluded from vocabulary exports |
 | Selection, lookup state, list navigation and preview fixtures | UI memory; preview fixtures do not access vocabulary storage | Not exported |
 
 Every extension vocabulary mutation uses one background promise queue and a strict IndexedDB transaction for entries plus outbox. The aggregate partition still needs large-store memory/quota validation. A local lost reply cannot be blindly retried; the sync layer instead freezes a unique request/body/epoch before I/O and retries exactly those bytes after restart.
@@ -103,7 +100,7 @@ Imports, webpage context and provider text are untrusted. Render them as text, a
 | Local feedback watcher / macOS LaunchAgent | Optional loopback development service at `127.0.0.1:3937`; updates the separate feedback extension identity |
 | Extension `preview/` and `test-selection.html` | Development preview and manual test page; not product entrypoints |
 | `frontend/designs/` | Static HTML/style/image/design references; preview may use reference images, but these directories have no application runtime |
-| Extension `public/dictionary/wordnet/` | Checked-in packaged data with licenses and metadata; rebuilt explicitly by `scripts/build-wordnet.py`, not fetched by ordinary installation |
+| Backend `resources/dictionaries/wordnet/` | Checked-in server data with licenses and metadata; rebuilt explicitly by `scripts/build-wordnet.py`, not fetched by ordinary installation |
 
 Chrome/Edge production output is in `frontend/browser-extension/.output/chrome-mv3/`; Firefox output is `.output/firefox-mv2/` in the same package. Local feedback uses `.output/chrome-mv3-feedback/` and its development server. Build support and a healthy watcher do not prove that a browser loaded an update. See the [package README](../frontend/browser-extension/README.md), [local feedback guide](../frontend/browser-extension/docs/local-feedback.md) and [verification guide](../frontend/browser-extension/docs/testing.md).
 
@@ -153,7 +150,6 @@ The standalone backend dictionary CLI uses a separate SQLite database for
 versioned word selections, build jobs, draft entries, provider attempts and review
 audits. It does not use the account/sync database or the disposable translation
 cache. The first selection contains 1,000 editorial common-word spellings.
-Approved editions produce immutable JSON shards. The browser now reads its
-reviewed 1,000-word edition before WordNet/online translation caches; other clients
+Approved editions produce immutable JSON shards. The server now reads the reviewed 15,434-spelling catalog before WordNet and provides versioned entry/catalog APIs to browser 0.1.8; other clients
 retain their existing lookup providers and preserve the additive snapshot metadata. See the
 [operating guide](../backend/docs/dictionary-build.md).

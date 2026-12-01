@@ -21,7 +21,7 @@ export function portLookup<T>(operation: LookupOperation, payload: object, timeo
     const onDisconnect = () => finish(new Error('The extension is reconnecting. Please try again.'));
     const onMessage = (message: { type?: string; requestId?: string; sessionId?: string; error?: string; data?: T }) => {
       if (message?.requestId !== requestId || message.sessionId !== sessionId) return;
-      if (message.type === 'cached' && operation === 'GET_TRANSLATION' && message.data !== undefined) {
+      if (message.type === 'cached' && operation.startsWith('GET_') && message.data !== undefined) {
         try { onCached?.(message.data); } catch { cancel(); }
       } else if (message.type === 'result') finish(undefined, message.data);
       else if (message.type === 'error') finish(new Error(message.error || 'Lookup unavailable. Please try again.'));

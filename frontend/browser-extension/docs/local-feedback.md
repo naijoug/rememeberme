@@ -56,7 +56,7 @@ WXT references: [browser startup/manual profiles](https://wxt.dev/guide/essentia
 
 The [Paper & Sage component preview](http://127.0.0.1:3937/preview/paper-sage.html) uses disposable in-memory sample vocabulary and simulated lookup states. It renders the same UI components as the extension without accessing browser vocabulary. Use it to compare light/dark, empty/loading/error and reading/list states. It is not an installed-extension or live dictionary check. The preview files are outside extension entrypoints and are not shipped in production output.
 
-Use [the trick fixture](http://127.0.0.1:3937/preview/paper-sage.html?word=trick) to check packaged US/UK IPA and Chinese numbered-pinyin display in both views. Its raw sample translation contains `[hong3 pian4]`, which should render as `[hǒng piàn]`; definitions/translations remain fixture data.
+Use [the trick fixture](http://127.0.0.1:3937/preview/paper-sage.html?word=trick) to check synthetic US/UK IPA and Chinese numbered-pinyin display in both views. Its raw sample translation contains `[hong3 pian4]`, which should render as `[hǒng piàn]`; definitions/translations remain fixture data.
 
 ## File-not-found recovery
 

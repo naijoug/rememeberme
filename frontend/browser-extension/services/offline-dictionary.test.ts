@@ -12,7 +12,7 @@ function servePackagedData() {
   fetchMock.mockImplementation(async input => {
     const path = new URL(String(input)).pathname;
     if (!/^\/dictionary\/wordnet\/[a-f0-9]{2}\.json$/.test(path)) throw new Error('Unexpected external request');
-    const body = await readFile(resolve('public' + path), 'utf8');
+    const body = await readFile(resolve('../../backend/resources/dictionaries' + path.replace('/dictionary', '')), 'utf8');
     return new Response(body, { headers: { 'Content-Type': 'application/json' } });
   });
 }
@@ -27,11 +27,11 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(
 
 describe('packaged WordNet (real data, no external network)', () => {
   it('ships complete, correctly indexed shards matching the recorded entry count', async () => {
-    const metadata = JSON.parse(await readFile(resolve('public/dictionary/wordnet/metadata.json'), 'utf8'));
+    const metadata = JSON.parse(await readFile(resolve('../../backend/resources/dictionaries/wordnet/metadata.json'), 'utf8'));
     let count = 0;
     for (let index = 0; index < 256; index++) {
       const key = index.toString(16).padStart(2, '0');
-      const shard = JSON.parse(await readFile(resolve(`public/dictionary/wordnet/${key}.json`), 'utf8'));
+      const shard = JSON.parse(await readFile(resolve(`../../backend/resources/dictionaries/wordnet/${key}.json`), 'utf8'));
       for (const [word, meanings] of Object.entries(shard)) {
         if (wordnetShard(word) !== key || !Array.isArray(meanings) || meanings.length === 0) throw new Error(`Invalid shard entry: ${word}`);
         count++;

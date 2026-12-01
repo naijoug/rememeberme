@@ -1,3 +1,4 @@
+import { ENTRY_PATH, CATALOG_PATH, lookupWord } from '../../contracts/dictionary-lookup';
 import { EXPLANATION_PATH, EXPLANATION_CAPABILITIES_PATH, EXPLANATION_MAX_BODY, explanationCapabilities, isContextExplanationInput, isContextExplanation } from '../../contracts/context-explanation';
 import { selectReminderDevice } from './reminder';
 import { Hono } from 'hono';
@@ -85,6 +86,21 @@ app.use('/api/v1/public/lookup/*', async (c, next) => {
   if (!c.env.LOOKUP_LIMIT) throw new ApiError('PUBLIC_LOOKUP_NOT_CONFIGURED', 503);
   if (!(await c.env.LOOKUP_LIMIT.limit({ key: c.env.CLIENT_IP ?? c.req.header('CF-Connecting-IP') ?? 'local' })).success) throw new ApiError('RATE_LIMITED', 429, true);
   await next();
+});
+app.get(CATALOG_PATH, c => {
+  if (new URL(c.req.url).search) throw new ApiError('INVALID_REQUEST');
+  if (!c.env.DICTIONARY_ASSETS) throw new ApiError('DICTIONARY_NOT_CONFIGURED', 503);
+  return c.json(c.env.DICTIONARY_ASSETS.catalog);
+});
+app.post(ENTRY_PATH, async c => {
+  if (new URL(c.req.url).search) throw new ApiError('INVALID_REQUEST');
+  if (!c.req.header('Content-Type')?.includes('application/json')) throw new ApiError('JSON_REQUIRED', 415);
+  const input = await boundedJSON(c.req.raw.body, 2048, c.req.raw.signal);
+  if (!object(input)) throw new ApiError('INVALID_REQUEST');
+  keys(input, ['word', 'target'], ['word', 'target']);
+  if (typeof input.word !== 'string' || input.word.length > 80 || !lookupWord(input.word.trim().toLowerCase()) || input.target !== 'zh-CN') throw new ApiError('INVALID_LOOKUP_WORD');
+  if (!c.env.DICTIONARY_ASSETS) throw new ApiError('DICTIONARY_NOT_CONFIGURED', 503);
+  return c.json(await c.env.DICTIONARY_ASSETS.entry(input.word.trim().toLowerCase(), c.req.raw.signal));
 });
 app.post('/api/v1/public/lookup/dictionary', c => lookup(c, false));
 app.post('/api/v1/public/lookup/translation', c => lookup(c, true));

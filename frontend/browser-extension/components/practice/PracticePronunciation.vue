@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { SoundHigh } from '@iconoir/vue';
-import { PhoneticsService } from '~/services/phonetics';
+import { readCachedWord } from '~/services/lookup-cache-client';
 import type { PhoneticTranscriptions } from '~/types';
 const props = defineProps<{ word: string; active?: boolean; obscured?: boolean; disabled?: boolean }>();
 const emit = defineEmits<{ played: [] }>();
-const phonetics = new PhoneticsService();
 const ipa = ref<PhoneticTranscriptions>({}), voices = shallowRef<SpeechSynthesisVoice[]>([]);
 const playing = ref(false), speaking = ref(false), error = ref('');
 let synth: SpeechSynthesis | undefined, utterance: SpeechSynthesisUtterance | undefined;
@@ -43,8 +42,8 @@ watch(() => props.word, async (word, _, cleanup) => {
   let cancelled = false; cleanup(() => { cancelled = true; });
   stop(); autoplayed = false; ipa.value = {}; error.value = '';
   maybeAutoplay();
-  try { const value = await phonetics.getPhonetics(word); if (!cancelled) ipa.value = value; }
-  catch { /* Missing packaged IPA must not block typing. */ }
+  try { const value = (await readCachedWord(word)).phonetics ?? {}; if (!cancelled) ipa.value = value; }
+  catch { /* Missing cached IPA must not block typing. */ }
 }, { immediate: true });
 watch(() => props.active, active => {
   if (!active) { stop(); autoplayed = false; } else maybeAutoplay();

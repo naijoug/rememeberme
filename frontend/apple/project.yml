@@ -25,7 +25,7 @@ targets:
     deploymentTarget: '14.0'
     sources:
       - Apps/macOS
-      - path: ../browser-extension/public/dictionary/wordnet
+      - path: ../../backend/resources/dictionaries/wordnet
         type: folder
         buildPhase: resources
     dependencies:
@@ -50,7 +50,7 @@ targets:
     deploymentTarget: '17.0'
     sources:
       - Apps/iOS
-      - path: ../browser-extension/public/dictionary/wordnet
+      - path: ../../backend/resources/dictionaries/wordnet
         type: folder
         buildPhase: resources
     dependencies:

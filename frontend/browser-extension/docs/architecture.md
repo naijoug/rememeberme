@@ -57,7 +57,7 @@ The explicit reveal command still records assistance durably before unblurring.
 uses `saveTheme` for its toggle. Settings and pause/recovery keep their existing
 scope, activation, revision and write-recovery boundaries.
 
-`PracticePronunciation` reads packaged IPA and uses a local US voice, including
+`PracticePronunciation` reads cached IPA and uses a local US voice, including
 one automatic playback per active turn/resume once voices become available. It
 cancels on pause/word change/unmount, fences callbacks, and bounds stalls at 8s.
 `PracticeMeaning` may read the separate local translation cache in either mode;
@@ -90,7 +90,7 @@ The extension is an independent runnable package. It uses WXT, Vue 3 and TypeScr
 | `services/` | Lookup, vocabulary messaging/persistence, context extraction, theme and feedback logic |
 | `types/` | Vocabulary, lookup, message and theme contracts |
 | `assets/` | Shared Paper & Sage styles and webpage host-positioning CSS |
-| `public/` | Packaged icons and WordNet data, notices and licenses |
+| `public/` | Packaged icons only; dictionary data lives in backend/resources/dictionaries |
 | `config/`, `scripts/` | Feedback constants, optional local service, explicit WordNet rebuild and release smoke tooling |
 | `preview/`, `test-selection.html` | Sample-data component preview and manual selection fixture |
 | `tests/`, colocated `*.test.ts` / `*.test.mjs` | Content-entrypoint and service/component/tool checks |
@@ -98,7 +98,7 @@ The extension is an independent runnable package. It uses WXT, Vue 3 and TypeScr
 | `wxt.config.ts` / `wxt.feedback.config.ts` | Release configuration / separate local feedback configuration |
 | `vitest.config.ts`, `tsconfig.json` | Mocked automated tests / Vue and TypeScript checks using generated WXT types |
 
-The sibling `frontend/designs/` directory contains static references. Generated `.wxt/`, `.output/` and installed `node_modules/` belong inside this package; root-level legacy outputs are outside the runtime boundary. WordNet files in `public/` are checked-in distributable assets, not disposable build output.
+The sibling `frontend/designs/` directory contains static references. Generated `.wxt/`, `.output/` and installed `node_modules/` belong inside this package; root-level legacy outputs are outside the runtime boundary. Dictionary files under `backend/resources/dictionaries/` are checked-in server assets; no dictionary data is copied into extension public or generated output.
 
 ## Runtime ownership
 
@@ -119,12 +119,12 @@ The sibling `frontend/designs/` directory contains static references. Generated 
 | [storage.ts](../services/storage.ts) | Shared legacy JSON validator and retained old-store tests |
 | [backend-client.ts](../services/backend-client.ts), [CloudConnection.vue](../components/CloudConnection.vue) | Origin-scoped device credentials, PKCE login, refresh and explicit account/sync controls |
 | [lookup-client.ts](../services/lookup-client.ts), [lookup-port-handler.ts](../services/lookup-port-handler.ts) | Dedicated cancellable lookup Ports; legacy message compatibility remains in background-handler |
-| [dictionary.ts](../services/dictionary.ts) | Local-first lookup, built-in public server fallback, bounded in-memory cache |
+| [dictionary.ts](../services/dictionary.ts) | Shared entry API/cache and existing public English fallback |
 | [translation.ts](../services/translation.ts) | Built-in public Magpie/MyMemory routing; persistent success caches |
-| [phonetics.ts](../services/phonetics.ts) | Exact-spelling US/UK IPA from packaged shards, bounded reads and memory cache |
+| [phonetics.ts](../services/phonetics.ts) | Exact-spelling US/UK IPA through the shared entry API and persistent cache |
 | [pinyin-format.ts](../services/pinyin-format.ts) / [TranslationText.vue](../components/TranslationText.vue) | Display numbered Chinese pinyin with tone marks; preserve provider/cache/history/export text and literal rendering |
 | [bilingual-lookup.ts](../services/bilingual-lookup.ts) | Combine successful sources for context-menu saves |
-| [offline-dictionary.ts](../services/offline-dictionary.ts) | Packaged WordNet shards, bounded local reads and memory cache |
+| [offline-dictionary.ts](../services/offline-dictionary.ts) | Old WordNet reader retained only for regression comparisons |
 | [word-forms.ts](../services/word-forms.ts) | Regular suffix candidates, accepted only when the matching WordNet part of speech exists |
 | [local-feedback.ts](../services/local-feedback.ts) | Local feedback builds only: development-server reconnection and script replacement without reloading tabs |
 
@@ -141,7 +141,7 @@ The separate [feedback configuration](../wxt.feedback.config.ts) uses a loopback
 | Request | Successful `data` | Validation / operation |
 | --- | --- | --- |
 | `GET_DEFINITION` / `GET_TRANSLATION` | `Definition` / `Translation` | Valid single English word; independent provider paths |
-| `GET_PHONETICS` | `{ us?: string, uk?: string }` | Valid single English word; exact spelling in packaged IPA; empty object on a miss |
+| `GET_PHONETICS` | `{ us?: string, uk?: string }` | Valid single English word; exact spelling in the server IPA/cache; empty object on a miss |
 | `GET_WORDS` | `WordEntry[]` | Queued vocabulary read |
 | `GET_WORD` | `WordEntry` or `null` | Nonempty word, normalized for lookup |
 | `SAVE_WORD` | Updated `WordEntry` | Valid English word, structurally valid definition, text context/URL and optional finite nonnegative timestamp |
@@ -162,7 +162,7 @@ Context-menu requests capture a queued writer for the selected partition/generat
 | IndexedDB `rememberme-vocabulary-v2` / `partitions` | Background `cloud-vocabulary.ts` | Anonymous/account entries, durable outbox/checkpoints, private recovery copies |
 | `local:words` | Retained old extension snapshot | Not overwritten during migration; selected vocabulary exports stay a plain array |
 | `local:backendConnection` | Background `backend-client.ts` | Origin-scoped device access/refresh credentials; excluded from exports |
-| IndexedDB `rememberme-translation-cache-v1` | Background `translation-cache.ts` | Up to 10,000 origin/version-scoped word results; indexed eviction and 256-entry memory LRU; excluded from export |
+| IndexedDB `rememberme-lookup-cache-v1` | Background `lookup-cache.ts` | At most 5,000 words / 20 MiB serialized payloads; per-field age/version; old translation DB read-only; excluded from export |
 | `local:translationCache` | Retained translation-cache migration source | Current public-v3/plain anonymous entries imported once; retained unchanged for rollback |
 | `local:appearance` | Shared `theme.ts`, written by popup | System / Light / Dark preference, excluded from export |
 
@@ -183,9 +183,13 @@ The host page cannot traverse the closed shadow root through `host.shadowRoot`, 
 
 ## Dictionary and privacy
 
-For English, approved Remember Me assets precede packaged WordNet; remaining misses/local-file failures call public `POST /api/v1/public/lookup/dictionary`. Chinese reads the approved local edition before the online-result cache and public `POST /api/v1/public/lookup/translation`. Word lookup shares the account HTTPS origin. Caddy forwards only the public lookup paths to the loopback bridge on port 8788, overwrites the client IP, and strips credentials. Explanation and its capability check use the same direct service and anonymous public client. The public client omits credentials/cookies and bounds responses. Ordinary queries retain these two routes; the staged explanation contract adds its own POST and a public capability GET, described below. Lookup needs no login and never creates an account, changes sync settings or uploads vocabulary. The backend applies exact CORS and 30 requests/minute per IP; provider concurrency/caches are bounded. The ordinary dictionary/translation routes accept only a selected word and Chinese target, excluding context, URL and lists. Source context is accepted only by the separate opt-in explanation route.
+The extension uses `https://rememberme.couplelabs.cn/api/v1/public/lookup/` for dictionary entries, the category catalog, fallback lookups, sentence explanations and capability checks. Caddy strips credentials and forwards these routes to the lookup bridge on port 8788. The privacy policy remains on the personal Cloudflare Worker.
 
-Direct English lookup checks the server’s licensed WordNet shards, then calls Free Dictionary API for uncovered words. Older clients using the Worker try Free Dictionary from the edge first. Magpie is the current preferred Chinese provider, with MyMemory fallback for timeout/busy/upstream error. Hermes remains a configured rollback option; profile isolation failures stay explicit. English has an 8.5-second service and ten-second UI budget; local server assets have 1.5 seconds and the remote dictionary six seconds. Chinese has a twenty-second service and twenty-two-second UI budget, allowing three-second Magpie plus four-second MyMemory. Public translation transport uses at most two attempts in 19 seconds, with a nine-second first attempt; dictionary transport has an eight-second budget without retries. Late service results are ignored. English caches hold at most 500 entries/day. Public Chinese cache keys retain the historical Worker origin, public:v3 version, target and normalized word so existing cached translations remain available after the ingress change. The separate IndexedDB store holds at most 10,000 results and the memory LRU 256. Seven days (Magpie/Hermes/legacy anonymous) and one hour (public MyMemory) are freshness windows; valid stale results can render immediately for up to 30 days, then revalidate through the still-open Port. A failed refresh backs off for one minute. Legacy one-shot calls can reuse stale results without detached requests. Expired rows are pruned on writes; the original WXT cache stays read-only for migration/rollback. Read deadlines and storage errors never disable live lookup. Existing authenticated-account cache entries are not reused as public entries. Stored history/exports are unchanged.
+Browser 0.1.9 uses `server-lookup.ts` for one versioned entry request shared by English, Chinese and IPA subscribers. `lookup-cache.ts` owns the independent bounded IndexedDB cache (5,000 words / 20 MiB payloads, 256 memory entries), per-field ages/versions, LRU accounting, partial-result merges and complete catalog snapshots. The background alone performs network requests and cache writes. The reviewed server entry precedes server WordNet; missing fields use the unchanged dictionary/translation APIs. Entry goes directly through gateway and bridge to Node; only the legacy dictionary fallback retains edge-provider-first behavior.
+
+`dictionary-categories.ts` downloads a validated catalog through `LOOKUP_CATALOG`, never a vocabulary upload. Without a cached catalog it leaves all words visible; loading and refresh failures are explicit. `LOOKUP_CACHE_ONLY` is restricted to extension pages and cannot perform network I/O. Practice uses it for cached IPA and translation, including read-only access to the old translation database. The component preview uses synthetic IPA.
+
+Public lookup omits account credentials, page context and URLs. Uncached words now go to the self-hosted API even if a prior release had an offline dictionary hit. Dictionary hits do not call outside providers; missing English/Chinese fields retain the existing fallback policy. Entry transport is three seconds; English/Chinese UI deadlines are thirteen/twenty-five seconds and IPA four seconds. The old translation store is no longer written by the production query path. Full protocol, cache policy and source details are in [dictionary.md](dictionary.md).
 
 The main popup renders vocabulary directly. Current source sets `ACCOUNT_SYNC_ENABLED=true`, enabling account/sync controls embedded in the unified Settings page, identity/alarms permissions, background sender and extension-page-only CLOUD_* actions. The gear opens Settings directly; appearance, backup actions and privacy/support are available on that same page even when account controls are disabled. Successful GitHub sign-in selects the account and enables sync automatically. Popup restoration activates a connected account if needed; an already selected account retains explicit pause/recovery state. Anonymous device words remain separate until a reviewed copy is confirmed. GitHub sign-in rejects an older backend lacking `refresh-retry-v1` / `refresh-logout-v1`. This source change does not establish hosted OAuth acceptance. “Privacy & support” opens the public policy; raw API URLs are not displayed.
 
@@ -199,7 +203,7 @@ Current Chrome source permissions are `storage`, `contextMenus`, `identity`, `al
 
 ## Pronunciation runtime
 
-The shared pronunciation component requests `GET_PHONETICS` independently of definitions and translations. The background phonetics service reads one of 64 packaged IPA shards for the exact lowercase selected spelling (never the definition's base form), coalesces reads and retains at most 16 parsed shards. Local headers/body are bounded at 1.5 seconds and the UI message at two seconds; word/view changes abort pending UI replies. Data is validated, rendered literally and displayed beside small US/UK speaker icons. Missing IPA is stated explicitly; file/message errors offer retry without disabling speech. General saved/provider IPA is only a same-spelling fallback. No definition snapshot, vocabulary key or export format is changed. The sample preview injects a direct local-asset lookup; production uses the background message path. Source hashes, original compressed TSVs, licenses and modification notices ship with the assets; see [pronunciation coverage](dictionary.md#pronunciation).
+The shared pronunciation component requests `GET_PHONETICS` independently, but the background combines it with other fields in one cached entry query. The server uses exact selected spellings, not a definition's base form. Successful IPA is cached separately from saved vocabulary; errors offer retry without disabling speech. The UI deadline is four seconds. Runtime assets, source hashes, licenses and corresponding source archives live on the backend. Practice has a cache-only reader and never invokes this network service.
 
 Playback uses browser speech synthesis with exact `en-US` / `en-GB` voices, preferring local voices. Remote matching voices may send the clicked word to the browser's speech provider; no context or source URL is passed. Voice discovery updates asynchronously. Playback starts only after a click, stops when that word/view closes or changes, and has an eight-second deadline. It uses no dictionary audio URLs, new manifest permissions or persisted fields. Speech chooses its own variant independently of the displayed IPA.
 
@@ -251,7 +255,7 @@ Cloudflare receives the lookup word in transit, then the existing server/provide
 
 ## Cancellable query Ports and sentence explanation (2026-10-26)
 
-New dictionary, translation and IPA clients use `rememberme-lookup-v1` Ports with one requestId/sessionId per connection and start/cached/result/error/cancel messages. A translation-only cached preview does not finish the Port; final result, cancellation or deadline still owns cleanup. The background validates actual sender metadata, enforces top-level site rules and refuses vocabulary writes on this channel. Each Port is its own cancellation scope: a client cannot cancel another Port by supplying IDs. Disconnect, deadline, site disable and consent revoke clean up subscriptions and policy listeners. Trusted extension pages remain usable when opened as tabs. Updating another hostname's rule no longer transiently closes an enabled page.
+New dictionary, translation and IPA clients use `rememberme-lookup-v1` Ports with one requestId/sessionId per connection and start/cached/result/error/cancel messages. Cached English, Chinese or IPA previews do not finish the Port; final result, cancellation or deadline still owns cleanup. The background validates actual sender metadata, enforces top-level site rules and refuses vocabulary writes on this channel. Each Port is its own cancellation scope: a client cannot cancel another Port by supplying IDs. Disconnect, deadline, site disable and consent revoke clean up subscriptions and policy listeners. Trusted extension pages remain usable when opened as tabs. Updating another hostname's rule no longer transiently closes an enabled page.
 
 `SharedLookup` gives each dictionary/translation caller an independent subscription. The last subscriber leaving aborts the shared signal and prevents any later retry/cache write. Translation callers subscribe before asynchronous cache reads so concurrent misses share both disk lookup and provider work. Background context-menu and legacy sendMessage callers participate as bounded subscriptions without a page cancellation signal. Flights are capped at 128 per service and have service deadlines; old completions cannot delete a newer same-key flight. Vocabulary writes continue using the original message contracts and are never automatically retried by query recovery.
 
@@ -269,14 +273,7 @@ The deployed API explicitly enables context explanation. Ordinary queries remain
 
 ## Reviewed learner dictionary boundary
 
-`reviewed-lookup.ts` binds the checked-in approved manifest to `LearnerDictionary`.
-`learner-dictionary.ts` reads only extension-owned shards, verifies their byte
-length and SHA-256, coalesces English/Chinese reads, and maps reviewed senses into
-legacy-compatible snapshots. It retains at most 24 shards and bounds local work
-to 1.5 seconds. It never interprets generated forms as aliases or writes vocabulary.
-`dictionary.ts` falls through to WordNet before the public route; `translation.ts`
-checks this pack before any stale online cache. Corruption recovers through those
-existing paths. App-wide network independence is not claimed.
+`backend/src/dictionary-assets.ts` validates the complete sealed bundle at startup, reads bounded shards and maps approved senses with `contracts/reviewed-entry.ts`. `contracts/dictionary-lookup.ts` defines field status, catalog, validators and query budgets. Missing definitions use server WordNet; failed fields retain their error status. The standalone old learner/offline/IPA readers remain regression references only and are not imported by production entrypoints.
 
 The optional dictionary publication metadata is additive. The legacy `magpie` value stays in `Translation.source` for wire/native
 compatibility, including explicitly attributed editorial drafts; it does not
@@ -286,14 +283,7 @@ dictionary, translation-provider and explanation-status footers. Raw text stays 
 The separate backend SQLite master owns draft/review history and approved editions.
 Its database and private review evidence never ship to the extension.
 
-`dictionary-categories.ts` builds a bounded many-to-many membership index from
-the packaged catalog manifest. Only keys present in its approved word index are
-accepted. Six fixed category IDs/labels, valid counts and HTTPS source URLs are
-required; malformed categories fail closed without blocking lookup. Badges,
-vocabulary filters and coverage rows use this index, never imported provenance.
-Membership is not synced or embedded in saved definitions. Catalog identities
-include the exact wordlist digests; SQLite retains immutable list revisions and
-per-word membership independently of lexical entry content hashes.
+The catalog carries six fixed category IDs, validated coverage counts and HTTPS source links, with a compact membership map. It is cached as a complete versioned snapshot; failed refreshes retain the old snapshot. Badges, list filters and coverage rows do not use imported provenance or mutate saved definitions. The backend retains immutable list revisions and word membership independently of lexical content hashes.
 
 Category badge layout belongs in `assets/paper-sage.css`, which
 `entrypoints/content.ts` injects into its closed ShadowRoot; Vue component-scoped
