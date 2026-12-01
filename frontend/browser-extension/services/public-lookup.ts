@@ -73,8 +73,14 @@ export class PublicLookupClient {
             // Only trust the boolean policy, never display an upstream message.
             // Error bodies share the attempt deadline and have a smaller size cap.
             const data = await readJSON(response, 8 * 1024);
-            if (data && typeof data === 'object' && 'error' in data && data.error
-              && typeof data.error === 'object' && 'retryable' in data.error && data.error.retryable === false) retryable = false;
+            if (data && typeof data === 'object' && 'error' in data && data.error && typeof data.error === 'object') {
+              const error = data.error;
+              if (path === EXPLANATION_PATH && response.status === 503 && 'code' in error) {
+                if (error.code === 'EXPLANATION_PROVIDER_BUSY') throw new LookupFailure('The explanation provider is busy. Please try again later.');
+                if (error.code === 'EXPLANATION_BUSY') throw new LookupFailure('Sentence explanation is busy. Please try again shortly.');
+              }
+              if ('retryable' in error && error.retryable === false) retryable = false;
+            }
           } else { void response.body?.cancel().catch(() => {}); }
           throw new LookupFailure(response.status === 429 ? 'Too many lookups. Please try again shortly.'
             : response.status === 404 ? 'Definition not found.' : 'Lookup service is unavailable. Please try again.',

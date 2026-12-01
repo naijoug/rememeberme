@@ -167,3 +167,13 @@ it('does not automatically retry an explanation or capability request', async ()
   await expect(client.request('/api/v1/public/lookup/capabilities','GET',undefined)).rejects.toThrow();
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
+
+it.each([
+  ['EXPLANATION_BUSY', 'Sentence explanation is busy. Please try again shortly.'],
+  ['EXPLANATION_PROVIDER_BUSY', 'The explanation provider is busy. Please try again later.'],
+])('shows a fixed explanation busy message for %s without resending the sentence', async (code, message) => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ error: { code, retryable: true, message: 'untrusted' } }),
+    { status: 503, headers: { 'Content-Type': 'application/json' } }));
+  await expect(new PublicLookupClient('https://api.example.test', fetcher).request('/api/v1/public/lookup/context-explanation', 'POST', {})).rejects.toThrow(message);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});

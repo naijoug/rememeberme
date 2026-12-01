@@ -104,7 +104,7 @@ app.post(ENTRY_PATH, async c => {
 });
 app.post('/api/v1/public/lookup/dictionary', c => lookup(c, false));
 app.post('/api/v1/public/lookup/translation', c => lookup(c, true));
-app.get(EXPLANATION_CAPABILITIES_PATH, c => c.json(explanationCapabilities(Boolean(c.env.EXPLAINER && c.env.EXPLANATION_LIMIT))));
+app.get(EXPLANATION_CAPABILITIES_PATH, c => c.json(explanationCapabilities(Boolean(c.env.EXPLANATION_LIMIT && c.env.EXPLAINER && c.env.EXPLAINER.available !== false))));
 app.post(EXPLANATION_PATH, async c => {
   if (!c.env.EXPLAINER || !c.env.EXPLANATION_LIMIT) throw new ApiError('EXPLANATION_DISABLED', 503);
   if (!(await c.env.EXPLANATION_LIMIT.limit({ key: c.env.CLIENT_IP ?? c.req.header('CF-Connecting-IP') ?? 'local' })).success) throw new ApiError('RATE_LIMITED', 429, true);
