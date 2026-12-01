@@ -1,8 +1,8 @@
 # Remember Me browser extension
 
-## Server dictionary candidate 0.1.8
+## Server dictionary and Tencent direct lookup (0.1.9)
 
-The extension no longer ships complete dictionaries. English, Chinese and IPA share a versioned server query with a bounded persistent cache; six word-list categories use a downloaded compact catalog. Saved vocabulary and practice remain usable offline from saved data/cache; uncached new words require connectivity. The server entry/catalog APIs must be deployed before installing this candidate. See [dictionary behavior](docs/dictionary.md) and the [implementation plan](../../docs/server-dictionary-implementation-plan.md). Dated release notes below describe their own versions.
+The extension no longer ships complete dictionaries. English, Chinese and IPA share a versioned server query with a bounded persistent cache; six word-list categories use a downloaded compact catalog. Saved vocabulary and practice remain usable offline from saved data/cache; uncached new words require connectivity. The service exposes entry and catalog on the canonical Tencent HTTPS origin. See [dictionary behavior](docs/dictionary.md) and the [implementation plan](../../docs/server-dictionary-implementation-plan.md). Dated release notes below describe their own versions.
 
 
 ## Word dictation (source update, 2026-11-08)
@@ -198,7 +198,7 @@ Generated `.wxt/` and `.output/` directories are disposable. Static reference de
 - Extension does not load: build the intended target, select its package-local output, and inspect browser extension errors.
 - Selection does not work: verify the extension is enabled, the page allows content scripts, and the dictionary request is reachable. Browser-internal pages are restricted.
 - Do not test selection on `chrome://extensions/` or another browser-internal page. Use a normal webpage. The extension's error page contains past errors; displaying one there does not mean that page was where it originated.
-- Dictionary timeout or connection failure: verify that the server entry/catalog APIs are deployed before using 0.1.8. Uncached words require the service; an old client’s packaged hit no longer proves offline availability. Fresh query caches and saved vocabulary remain usable locally. See [coverage and recovery](docs/dictionary.md).
+- Dictionary timeout or connection failure: verify that the server entry/catalog APIs are deployed before using 0.1.9. Uncached words require the service; an old client’s packaged hit no longer proves offline availability. Fresh query caches and saved vocabulary remain usable locally. See [coverage and recovery](docs/dictionary.md).
 - Page connection/notification failure: refresh the source webpage and retry. Local feedback builds also try one targeted script reinjection. If page notifications are unavailable, hover the toolbar icon's `!` badge for the error; `OK` means a save completed despite the missing page notification.
 - Hot reload does not update: reload the extension or restart the development command.
 
