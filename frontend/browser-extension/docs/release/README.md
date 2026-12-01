@@ -1,9 +1,14 @@
 # Chrome release preparation
 
+## Server dictionary candidate 0.1.8
+
+Deploy the compatible entry/catalog API and bridge/gateway routes before distributing this lightweight ZIP. `npm run zip` rejects full dictionary directories and enforces 3 MiB extracted / 1.5 MiB ZIP budgets. Use `scripts/verify-server-dictionary.cjs` for reproducible local transport-chain acceptance; use public smoke only after deployment. The earlier local-dictionary receipts describe their original releases.
+
+
 ## Continuous typing candidate (0.1.7)
 
 Copy now uses direct word-level input, typo reset and automatic progression. Local
-Chinese cache presentation and packaged IPA/device speech add no provider calls or
+Chinese cache presentation and cached IPA/device speech add no provider calls or
 permissions. The final [interaction acceptance](../verification/2026-11-05-typing-flow-review.md)
 uses an extracted ZIP and synthetic vocabulary. No Web Store submission is implied.
 
@@ -96,7 +101,7 @@ Chrome output: `.output/remember-me-0.1.1-chrome.zip`. Upload only that producti
 
 `scripts/release-smoke.cjs` extracts the generated Chrome ZIP and loads those exact files in a fresh, disposable Chrome for Testing profile. It never attaches to the user's browser or real vocabulary. Its test-owned DevTools connection reads the actual closed shadow DOM without modifying production encapsulation.
 
-The script exercises live word-only lookup, packaged English, hidden API addresses and optional account controls, intentional records, count reset/history retention, deletion confirmation, export/import, invalid JSON rejection and real process-restart persistence. It records actual screenshots and results; a failure does not become release evidence. The historical 0.1.0 native toolbar/right-click run is recorded in `assets/native-acceptance.json`. The 0.1.1 upgrade test additionally opens the real browser action popup offline using Chrome’s action API; its result records that separately from a manual menu click. The driver uses only its disposable profile and asserts exactly one word/count/history after completion.
+The script exercises live word-only server lookup, English definitions, hidden API addresses and optional account controls, intentional records, count reset/history retention, deletion confirmation, export/import, invalid JSON rejection and real process-restart persistence. It records actual screenshots and results; a failure does not become release evidence. The historical 0.1.0 native toolbar/right-click run is recorded in `assets/native-acceptance.json`. The 0.1.1 upgrade test additionally opens the real browser action popup offline using Chrome’s action API; its result records that separately from a manual menu click. The driver uses only its disposable profile and asserts exactly one word/count/history after completion.
 
 With an already installed Playwright/Chromium runtime:
 

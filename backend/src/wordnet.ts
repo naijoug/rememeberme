@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { definition, object, ApiError, type Json } from '../../contracts/api-v1';
-import { wordFormCandidates } from '../../frontend/browser-extension/services/word-forms';
+import { wordFormCandidates } from '../../contracts/word-forms';
 
 // Uses the identical checked-in WordNet shards/license notices as the extension.
 export class ServerWordNet {
@@ -40,19 +40,22 @@ export class ServerWordNet {
     });
     return { word, phonetics: [], meanings, source: 'wordnet' };
   }
-  async getDefinition(word: string): Promise<Json | null> {
+  async getDefinition(word: string, signal?: AbortSignal): Promise<Json | null> {
+    signal?.throwIfAborted();
     if (!/^[a-z](?:[a-z'-]*[a-z])?$/.test(word) || word.length > 500) throw new ApiError('INVALID_LOOKUP_WORD');
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([(async () => {
         let result = await this.read(word);
         if (!result) for (const candidate of wordFormCandidates(word)) {
+          signal?.throwIfAborted();
           const entry = await this.read(candidate.word);
           if (entry && Array.isArray(entry.meanings)) {
             const meanings = entry.meanings.filter(meaning => object(meaning) && meaning.partOfSpeech === candidate.partOfSpeech);
             if (meanings.length) { result = { ...entry, meanings }; break; }
           }
         }
+        signal?.throwIfAborted();
         if (result && !definition(result)) throw new ApiError('DICTIONARY_INVALID_RESPONSE', 502);
         return result as Json | null;
       })(), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new ApiError('DICTIONARY_TIMEOUT', 504, true)), 1500); })]);

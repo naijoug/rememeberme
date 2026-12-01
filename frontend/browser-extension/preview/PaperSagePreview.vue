@@ -5,13 +5,12 @@ import SelectionPopup from '../components/SelectionPopup.vue';
 import type { Definition, WordEntry } from '../types';
 import type { ThemePreference } from '../types/theme';
 import { isDefinition } from '../services/definition-utils';
-import { PhoneticsService, phoneticsLookupKey } from '../services/phonetics';
+import { phoneticsLookupKey } from '../services/phonetics';
 import referenceImage from '../../designs/rememberme-extension/paper-sage-reference.png';
 import darkPaletteImage from '../../designs/rememberme-extension/codex-dark-reference.png';
 
-// Read packaged IPA directly in the preview; no extension messages or vocabulary.
-const previewPhonetics = new PhoneticsService(path => path);
-provide(phoneticsLookupKey, word => previewPhonetics.getPhonetics(word));
+// Synthetic preview phonetics; never reads a real vocabulary or lookup service.
+provide(phoneticsLookupKey, async word => word === 'trick' ? { us: '/ˈtɹɪk/', uk: '/tɹˈɪk/' } : { us: '/ˈmʌltɪpəl/' });
 
 const params = new URLSearchParams(location.search);
 const sampleWord = params.get('word') === 'trick' ? 'trick' : 'multiple';

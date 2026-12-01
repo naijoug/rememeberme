@@ -1,3 +1,7 @@
+import { serverLookup } from '~/services/server-lookup';
+import { lookupCache } from '~/services/lookup-cache';
+import { unifiedTranslationCache } from '~/services/unified-translation-cache';
+import { lookupWord } from '../../../contracts/dictionary-lookup';
 import { storage } from 'wxt/utils/storage';
 import { handleLookupPort } from '~/services/lookup-port-handler';
 import { contextExplanationService } from '~/services/context-explanation';
@@ -41,9 +45,9 @@ export default defineBackground(() => {
       },
       run: async (operation, payload, signal, cached) => {
         switch (operation) {
-          case 'GET_DEFINITION': return dictionaryService.getDefinition(String(payload.word), signal);
+          case 'GET_DEFINITION': return dictionaryService.getDefinition(String(payload.word), signal, cached);
           case 'GET_TRANSLATION': return translationService.translate(String(payload.word), signal, cached);
-          case 'GET_PHONETICS': return phoneticsService.getPhonetics(String(payload.word));
+          case 'GET_PHONETICS': return phoneticsService.getPhonetics(String(payload.word), signal, cached);
           case 'EXPLANATION_CAPABILITIES': return contextExplanationService.capabilities(signal);
           case 'EXPLAIN_CONTEXT':
             if (!isContextExplanationInput(payload)) throw new Error('Invalid sentence explanation request.');
@@ -101,6 +105,21 @@ export default defineBackground(() => {
     sendResponse: (response: BackgroundResponse<unknown>) => void
   ) => {
     (async () => {
+      if (message && typeof message === 'object' && 'type' in message && message.type === 'LOOKUP_CACHE_ONLY') {
+        if (!_sender.url?.startsWith(browser.runtime.getURL('')) || !('word' in message) || typeof message.word !== 'string'
+          || !lookupWord(message.word.trim().toLowerCase())) throw new Error('Invalid cache request.');
+        const word = message.word.trim().toLowerCase();
+        const [entry, translation] = await Promise.all([lookupCache.get(word), unifiedTranslationCache.get(word)]);
+        return { success: true, data: {
+          ...(entry?.reply.phonetics.status === 'found' ? { phonetics: entry.reply.phonetics.data } : {}),
+          ...(translation ? { translation: translation.translation } : {}),
+        } } as const;
+      }
+      if (message && typeof message === 'object' && 'type' in message && message.type === 'LOOKUP_CATALOG') {
+        if (!_sender.url?.startsWith(browser.runtime.getURL('')) && !_sender.tab) throw new Error('Invalid lookup source.');
+        await checkPageSitePolicy({ type: 'GET_DEFINITION' }, _sender, siteSettings, browser.tabs, browser.runtime.getURL(''));
+        return { success: true, data: await serverLookup.catalog() } as const;
+      }
       const practiceReply = await handlePracticeMessage(message, _sender, browser.runtime.getURL(''), storageService);
       if (practiceReply) return practiceReply;
       if (message && typeof message === 'object' && 'type' in message && message.type === 'EXPLANATION_CONSENT') {
