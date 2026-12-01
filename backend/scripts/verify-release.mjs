@@ -14,6 +14,7 @@ try {
   assert.equal(files.status, 0);
   const names = files.stdout.trim().split('\n');
   assert.ok(names.includes('runtime/server.mjs') && names.includes('runtime/scripts/restore.mjs'));
+  assert.ok(names.includes('runtime/scripts/lookup-bridge.mjs') && names.includes('deploy/rememberme-lookup.routes'));
   assert.ok(names.every(name => !name.includes('..') && !name.startsWith('/') && !/\.(sqlite|db)(-|$)/.test(name)
     && !name.endsWith('/api.env') && !name.endsWith('/.env')), 'Archive must exclude databases and credentials');
   assert.ok(names.every(name => !name.split('/').includes('__pycache__') && !/\.py[cod]$/.test(name)), 'Archive must exclude Python caches');
