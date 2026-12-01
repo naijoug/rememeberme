@@ -25,7 +25,13 @@ const root=path.resolve(__dirname,'..');
         const state=globalThis.fixture;
         const json=value=>new Response(JSON.stringify(value),{headers:{'Content-Type':'application/json'}});
         if(String(url).endsWith('/capabilities'))return json({schemaVersion:1,enabled:state.enabled,maxContextLength:1000,maxBodyBytes:16384,explanationVersion:'context-v1'});
+        if(String(url).endsWith('/entry')){
+          const {word}=JSON.parse(init.body), missing={status:'not_found'};
+          return json({schemaVersion:1,word,bundleVersion:'0'.repeat(64),definition:missing,translation:missing,phonetics:missing,categories:missing});
+        }
         if(String(url).endsWith('/translation')){
+          const {word}=JSON.parse(init.body);
+          if (!['coalesced','cancelled'].includes(word)) return json({translation:{text:'合成释义',source:'magpie',target:'zh-CN'}});
           state.translations++;
           return new Promise((resolve,reject)=>{
             state.pending.push(()=>resolve(json({translation:{text:'合成释义',source:'magpie',target:'zh-CN'}})));
