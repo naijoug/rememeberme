@@ -31,7 +31,7 @@ it('allows anonymous word-only lookups with exact CORS and IP limits while keepi
 
 it('reads exact and verified word forms from real server WordNet assets without external network', async () => {
   const fetcher = vi.fn<typeof fetch>();
-  const dictionary = new ServerDictionary(fetcher, 6000, new ServerWordNet('../frontend/browser-extension/public/dictionary/wordnet'));
+  const dictionary = new ServerDictionary(fetcher, 6000, new ServerWordNet('resources/dictionaries/wordnet'));
   expect(await dictionary.getDefinition('synthetic')).toMatchObject({ word: 'synthetic', source: 'wordnet' });
   expect(await dictionary.getDefinition('having')).toMatchObject({ word: 'have', source: 'wordnet' });
   expect(fetcher).not.toHaveBeenCalled();

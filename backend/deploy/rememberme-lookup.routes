@@ -1,5 +1,5 @@
 route /api/v1/public/lookup/* {
-	@lookup path /api/v1/public/lookup/capabilities /api/v1/public/lookup/dictionary /api/v1/public/lookup/translation /api/v1/public/lookup/context-explanation
+	@lookup path /api/v1/public/lookup/catalog /api/v1/public/lookup/capabilities /api/v1/public/lookup/entry /api/v1/public/lookup/dictionary /api/v1/public/lookup/translation /api/v1/public/lookup/context-explanation
 	@query expression `{http.request.uri.query} != ""`
 	@allowedOrigin header_regexp Origin ^(?:chrome-extension://[a-p]{32}|https://rememberme\.couplelabs\.cn)$
 	@badOrigin {
@@ -9,12 +9,12 @@ route /api/v1/public/lookup/* {
 	@preflight method OPTIONS
 	@readPreflight {
 		method OPTIONS
-		path /api/v1/public/lookup/capabilities
+		path /api/v1/public/lookup/catalog /api/v1/public/lookup/capabilities
 		header Access-Control-Request-Method GET
 	}
 	@writePreflight {
 		method OPTIONS
-		path /api/v1/public/lookup/dictionary /api/v1/public/lookup/translation /api/v1/public/lookup/context-explanation
+		path /api/v1/public/lookup/entry /api/v1/public/lookup/dictionary /api/v1/public/lookup/translation /api/v1/public/lookup/context-explanation
 		header Access-Control-Request-Method POST
 	}
 	@badHeaders {

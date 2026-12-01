@@ -5,8 +5,10 @@ import { isIP } from 'node:net';
 import { pathToFileURL } from 'node:url';
 
 const explanationPath = '/api/v1/public/lookup/context-explanation';
+const catalogPath = '/api/v1/public/lookup/catalog';
+const entryPath = '/api/v1/public/lookup/entry';
 const capabilityPath = '/api/v1/public/lookup/capabilities';
-const paths = new Set([explanationPath, '/api/v1/public/lookup/dictionary', '/api/v1/public/lookup/translation']);
+const paths = new Set([entryPath, explanationPath, '/api/v1/public/lookup/dictionary', '/api/v1/public/lookup/translation']);
 export function createLookupBridge({ fetcher = fetch, upstream = 'http://127.0.0.1:8787' } = {}) {
   const base = new URL(upstream);
   if (base.origin !== 'http://127.0.0.1:8787') throw new Error('The lookup bridge targets only the local Remember Me API.');
@@ -16,11 +18,14 @@ export function createLookupBridge({ fetcher = fetch, upstream = 'http://127.0.0
       outgoing.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       outgoing.end(JSON.stringify({ error: { code } }));
     };
-    const capability = incoming.url === capabilityPath;
+    const capability = incoming.url === capabilityPath || incoming.url === catalogPath;
     const health = incoming.url === '/api/v1/health' && incoming.method === 'GET';
     if (!health && !(capability && ['GET', 'OPTIONS'].includes(incoming.method)) && (!paths.has(incoming.url) || !['POST', 'OPTIONS'].includes(incoming.method))) { incoming.resume(); reply(404, 'NOT_FOUND'); return; }
     if (active >= 8) { incoming.resume(); reply(503, 'LOOKUP_BUSY'); return; }
     active++;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    incoming.once('aborted', cancel); outgoing.once('close', cancel);
     try {
       const origin = incoming.headers.origin;
       if (origin !== undefined && typeof origin !== 'string') { reply(403, 'ORIGIN_REJECTED'); return; }
@@ -40,7 +45,7 @@ export function createLookupBridge({ fetcher = fetch, upstream = 'http://127.0.0
         if (typeof incoming.headers[name] === 'string') headers[name] = incoming.headers[name];
       }
       const response = await fetcher(base.origin + incoming.url, { method: incoming.method, headers,
-        ...(incoming.method === 'POST' ? { body: Buffer.concat(chunks) } : {}), redirect: 'error', signal: AbortSignal.timeout(20_000) });
+        ...(incoming.method === 'POST' ? { body: Buffer.concat(chunks) } : {}), redirect: 'error', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]) });
       const outputHeaders = {};
       for (const name of ['content-type', 'cache-control', 'access-control-allow-origin', 'access-control-allow-methods',
         'access-control-allow-headers', 'vary', 'retry-after', 'x-request-id']) {
@@ -51,14 +56,14 @@ export function createLookupBridge({ fetcher = fetch, upstream = 'http://127.0.0
         if (reader) while (true) {
           const next = await reader.read(); if (next.done) break;
           responseBytes += next.value.byteLength;
-          if (responseBytes > 256 * 1024) throw new Error('Oversize lookup response');
+          if (responseBytes > (incoming.url === catalogPath ? 1024 * 1024 : 256 * 1024)) throw new Error('Oversize lookup response');
           responseChunks.push(next.value);
         }
       } finally { if (reader) { void reader.cancel().catch(() => {}); reader.releaseLock(); } }
       const body = Buffer.concat(responseChunks);
       outgoing.writeHead(response.status, outputHeaders); outgoing.end(body);
     } catch { if (!outgoing.headersSent) reply(502, 'LOOKUP_UNAVAILABLE'); else outgoing.destroy(); }
-    finally { active--; }
+    finally { incoming.removeListener('aborted', cancel); outgoing.removeListener('close', cancel); active--; }
   });
   server.requestTimeout = 5000; server.headersTimeout = 5000;
   return server;

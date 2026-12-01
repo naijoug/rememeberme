@@ -12,8 +12,8 @@ with tempfile.TemporaryDirectory(prefix="rememberme-clean-source-") as temporary
     shutil.copytree(root / "frontend/apple", clean / "frontend/apple",
                     ignore=shutil.ignore_patterns(".build", "DerivedData", "xcuserdata", ".swiftpm", "*.xcuserstate"))
     shutil.copytree(root / "contracts", clean / "contracts", ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copytree(root / "frontend/browser-extension/public/dictionary/wordnet",
-                    clean / "frontend/browser-extension/public/dictionary/wordnet")
+    shutil.copytree(root / "backend/resources/dictionaries/wordnet",
+                    clean / "backend/resources/dictionaries/wordnet")
     service = clean / "frontend/browser-extension/services"
     service.mkdir(parents=True)
     shutil.copy2(root / "frontend/browser-extension/services/definition-utils.ts", service / "definition-utils.ts")

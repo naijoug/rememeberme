@@ -41,7 +41,7 @@ it('defaults to copy and completes without Enter, Check or Next buttons; preserv
   expect(root.textContent).not.toContain('Check spelling'); expect(root.textContent).not.toContain('Next word');
   expect(messages.filter(m => m.action?.kind === 'answer')).toHaveLength(1);
   expect(messages.find(m => m.action?.kind === 'answer').action).toMatchObject({ advance: true, mistakes: 0 });
-  expect(messages.every(m => m.type.startsWith('PRACTICE_'))).toBe(true); expect(await repo.exportData()).toBe(before);
+  expect(messages.every(m => m.type.startsWith('PRACTICE_') || m.type === 'LOOKUP_CACHE_ONLY')).toBe(true); expect(await repo.exportData()).toBe(before);
 });
 it('restarts a mistyped copy word and persists the typo before automatic retry progression', async () => {
   await mount(); await click('开始新一轮'); await ready(); await type('az');

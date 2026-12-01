@@ -4,13 +4,18 @@
 
 The extension candidate uses the existing Tencent HTTPS site at `rememberme.couplelabs.cn/api/v1/public/lookup/` for definitions and single-word translations. The Caddy site imports lookup-only routing before the account proxy. Sentence explanations and capability discovery also use this site. The sentence model is selected independently via `MAGPIE_CONTEXT_MODEL=zhipu/glm-5.3-flash`. See [timeout diagnosis and acceptance](docs/verification/2026-12-01-context-repair.md). See [public timings, acceptance and rollback](docs/verification/2026-12-01-direct-word-lookup.md).
 
+## Server dictionary for browser 0.1.9
+
+The API exposes public `POST /api/v1/public/lookup/entry` and `GET /api/v1/public/lookup/catalog`. The first reads approved bilingual, WordNet, IPA and category data without calling providers; the second returns the bounded classification index. Existing dictionary/translation routes remain compatible. `resources/dictionaries` is the independent, sealed data source; `npm run build` verifies it, and deployment packaging includes it. Deploy Node, bridge and gateway before the lightweight browser client. This section describes source, not a hosted rollout. See [the implementation plan](../docs/server-dictionary-implementation-plan.md).
+
+
 ## Independent dictionary build pipeline
 
 `npm run dict:build` builds the standalone SQLite dictionary CLI. It includes a
 1,000-word editorial common-word pilot, resumable generation with durable
 request/token limits, explicit draft review, approved-only release artifacts and
 verified backups. The dictionary database is separate from accounts and sync;
-generation/audit do not change live lookup. The approved pilot is now packaged for browser-local lookup with additive, legacy-compatible snapshot metadata.
+generation/audit do not change live lookup. The approved catalog is now sealed for server lookup with additive, legacy-compatible snapshot metadata.
 See [commands, storage, limits and review workflow](docs/dictionary-build.md) and
 [the reviewed 1,000-word integration](docs/verification/2026-11-06-reviewed-dictionary.md).
 

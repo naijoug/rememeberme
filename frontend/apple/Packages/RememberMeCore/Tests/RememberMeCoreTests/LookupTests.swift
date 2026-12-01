@@ -4,7 +4,7 @@ import Testing
 
 private let repositoryRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     .appendingPathComponent("../../../../../..").standardizedFileURL
-private let wordnet = repositoryRoot.appendingPathComponent("frontend/browser-extension/public/dictionary/wordnet")
+private let wordnet = repositoryRoot.appendingPathComponent("backend/resources/dictionaries/wordnet")
 
 private actor SyntheticTransport: LookupTransport {
     var urls: [URL] = []

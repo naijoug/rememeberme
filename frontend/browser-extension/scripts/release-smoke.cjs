@@ -75,7 +75,7 @@ const article = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Rem
     const legacyWords = words => words.map(({ id, currentDefinition, countKnown, ...word }) => word);
     assert.deepEqual(await getWords(), []);
     await page.locator('#target').dblclick();
-    try { await poll(async () => /WordNet/.test(await cardText()) && /Online translation.*(?:Magpie|Hermes|MyMemory)/.test(await cardText())); }
+    try { await poll(async () => /serendipity/i.test(await cardText()) && /[\u3400-\u9fff]/.test(await cardText())); }
     catch (error) {
       console.error('Synthetic card state:', await cardText());
       console.error('Synthetic lookup requests:', proxyRequests);
@@ -84,13 +84,13 @@ const article = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Rem
     }
     const firstText = await cardText(); assert.ok(!/https:\/\/|Sign in|API address/.test(firstText));
     assert.deepEqual(await getWords(), []);
-    results.checks.push('Exact extracted ZIP loaded in clean Chrome; live no-login translation, packaged definition and hidden service address passed.');
+    results.checks.push('Exact extracted ZIP loaded in clean Chrome; live no-login server dictionary and translation and hidden service address passed.');
     await page.screenshot({ path: path.join(assets, 'screenshot-selection.png') });
     for (let i = 0; i < 2; i++) {
       if (i > 0) {
         await page.keyboard.press('Escape');
         await page.locator('#target').dblclick();
-        await poll(async () => /WordNet/.test(await cardText()));
+        await poll(async () => /[\u3400-\u9fff]/.test(await cardText()));
       }
       await clickCard(`Add a record for serendipity, count ${i}`);
       await poll(async () => (await getWords())[0]?.count === i + 1);
@@ -102,7 +102,7 @@ const article = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Rem
     results.translationSource = saved[0].history[0].definition.translation.source;
     results.checks.push('One bookmark click per separately opened popup saved count 2, two histories, translation source, fixture sentence and source URL.');
     await page.keyboard.press('Escape');
-    await page.locator('#second').dblclick(); await poll(async () => /ephemeral/.test(await cardText()) && /WordNet/.test(await cardText()));
+    await page.locator('#second').dblclick(); await poll(async () => /ephemeral/.test(await cardText()) && /[\u3400-\u9fff]/.test(await cardText()));
     assert.equal((await getWords()).length, 1); await page.keyboard.press('Escape');
     await popup.reload(); await popup.setViewportSize({ width: 400, height: 600 });
     await popup.getByRole('heading', { name: 'Remember Me', exact: true }).waitFor();

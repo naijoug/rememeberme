@@ -95,7 +95,7 @@ const words = [word('cancel', 'To stop or withdraw an action'), word("can't", 'C
     assert.equal(await practice.getByRole('button', { name: '看词跟写', exact: true }).getAttribute('aria-pressed'), 'true');
     await practice.bringToFront(); await practice.keyboard.press('Enter'); await ready();
     await practice.locator('.practice-meaning').filter({ hasText: '取消，撤销；删去' }).waitFor();
-    await practice.locator('.practice-ipa').filter({ hasText: 'AmE' }).waitFor();
+    assert.equal((await practice.locator('.practice-ipa').innerText()).trim(), '', 'No IPA cache must not trigger an online lookup');
     assert.equal(await input().evaluate(el => getComputedStyle(el).opacity), '0');
     assert.equal(await practice.getByRole('button', { name: 'Check spelling', exact: true }).count(), 0);
     assert.equal(await practice.getByRole('button', { name: 'Next word', exact: true }).count(), 0);
@@ -166,9 +166,9 @@ const words = [word('cancel', 'To stop or withdraw an action'), word("can't", 'C
     await openSettingsClear(false); assert.ok((await get()).session); await openSettingsClear(true);
     await poll(async () => (await get()).session === null, 'confirmed clearing');
     assert.equal((await send(popup, { type: 'GET_WORDS' })).length, 2);
-    assert.deepEqual(requests, []); assert.deepEqual(errors, []);
+    assert.deepEqual(requests.filter(url => !url.endsWith('/api/v1/public/lookup/catalog')), []); assert.deepEqual(errors, []);
     const result = { version, archiveSha256: createHash('sha256').update(await readFile(archive)).digest('hex'), browser: context.browser().version(), viewport: { width: 1280, height: 800 }, checks, requests, errors,
-      limitations: ['Disposable Chrome profile, synthetic vocabulary only.', 'Speech logic tested with mocked device voices; actual audio quality and physical IME remain manual checks.', 'No hosted account or real vocabulary used.'] };
+      limitations: ['Disposable Chrome profile, synthetic vocabulary only.', 'Speech logic tested with mocked device voices; actual audio quality and physical IME remain manual checks.', 'No hosted account or real vocabulary used.', 'Vocabulary popup catalog attempts are allowed and blocked; the server-dictionary harness separately asserts zero network attempts during practice.'] };
     await writeFile(path.join(output, 'acceptance.json'), JSON.stringify(result, null, 2) + '\n'); console.log(JSON.stringify(result, null, 2));
   } catch (error) {
     console.error('Browser diagnostics:', JSON.stringify({ errors, requests, diagnostics, text: await practice?.locator('body').innerText().catch(() => ''),

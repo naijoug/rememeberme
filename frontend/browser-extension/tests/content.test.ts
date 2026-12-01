@@ -81,6 +81,7 @@ beforeEach(async () => {
   vi.stubGlobal('browser', { runtime: {
     onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
     sendMessage: vi.fn((message: { type: string; word: string }) => {
+      if (message.type === 'LOOKUP_CATALOG') return Promise.resolve({ success: false, error: 'Synthetic catalog unavailable' });
       if (message.type === 'GET_PHONETICS') return Promise.resolve({ success: true, data: { us: '/fixture/', uk: '/fixture/' } });
       if (message.type === 'GET_TRANSLATION') {
         if (!deferTranslation) return Promise.resolve({ success: false, error: 'Chinese translation unavailable.' });
@@ -334,7 +335,7 @@ describe('content selection flow (mock browser runtime)', () => {
     expect(ui('.word')?.textContent).toBe('apple');
     expect(ui<HTMLButtonElement>('.record-button')?.disabled).toBe(false);
     expect(document.querySelector('.vocab-counter-popup')).toBeNull();
-    await vi.advanceTimersByTimeAsync(10000);
+    await vi.advanceTimersByTimeAsync(13000);
     expect(ui('[role=alert]')?.textContent).toContain('taking too long');
     expect(ui('.loading')).toBeNull();
     ui<HTMLButtonElement>('.retry-btn')!.click();
