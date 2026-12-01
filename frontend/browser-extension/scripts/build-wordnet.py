@@ -27,7 +27,7 @@ def shard(word):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path)
-    parser.add_argument('--output', type=Path, default=Path(__file__).resolve().parents[1] / 'public/dictionary/wordnet')
+    parser.add_argument('--output', type=Path, default=Path(__file__).resolve().parents[3] / 'backend/resources/dictionaries/wordnet')
     args = parser.parse_args()
     digest = base64.b64encode(hashlib.sha512(args.archive.read_bytes()).digest()).decode()
     if digest != INTEGRITY:

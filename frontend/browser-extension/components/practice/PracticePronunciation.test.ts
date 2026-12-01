@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, reactive, type App } from 'vue';
 import PracticePronunciation from './PracticePronunciation.vue';
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock('~/services/phonetics', () => ({ PhoneticsService: class { getPhonetics = get; } }));
+vi.mock('~/services/lookup-cache-client', () => ({ readCachedWord: async (word: string) => ({ phonetics: await get(word) }) }));
 let app: App, root: HTMLElement;
 let synth: EventTarget & { getVoices: ReturnType<typeof vi.fn>; speak: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn> };
 beforeEach(() => {
@@ -14,7 +14,7 @@ beforeEach(() => {
 });
 afterEach(() => { app?.unmount(); root.remove(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 async function mount(active = false, obscured = false) { const props = reactive({ word: 'cancel', active, obscured }); app = createApp({ render: () => h(PracticePronunciation, props) }); app.mount(root); await nextTick(); await nextTick(); return props; }
-it('shows packaged IPA and speaks the current word with a device US voice', async () => {
+it('shows cached IPA and speaks the current word with a device US voice', async () => {
   const props = await mount(); expect(root.textContent).toContain('/ˈkænsəl/'); expect(synth.speak).not.toHaveBeenCalled();
   root.querySelector('button')!.click(); expect(synth.speak.mock.calls[0][0]).toMatchObject({ text: 'cancel', lang: 'en-US', voice: { localService: true } });
   props.word = 'apple'; await nextTick(); expect(synth.cancel).toHaveBeenCalled();

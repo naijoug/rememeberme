@@ -1,12 +1,21 @@
 # Remember Me API
 
+## Public word lookup
+
+The extension candidate uses the existing Tencent HTTPS site at `rememberme.couplelabs.cn/api/v1/public/lookup/` for definitions and single-word translations. The Caddy site imports lookup-only routing before the account proxy. Sentence explanations and capability discovery also use this site. The sentence model is selected independently via `MAGPIE_CONTEXT_MODEL=zhipu/glm-5.3-flash`. See [timeout diagnosis and acceptance](docs/verification/2026-12-01-context-repair.md). See [public timings, acceptance and rollback](docs/verification/2026-12-01-direct-word-lookup.md).
+
+## Server dictionary for browser 0.1.9
+
+The API exposes public `POST /api/v1/public/lookup/entry` and `GET /api/v1/public/lookup/catalog`. The first reads approved bilingual, WordNet, IPA and category data without calling providers; the second returns the bounded classification index. Existing dictionary/translation routes remain compatible. `resources/dictionaries` is the independent, sealed data source; `npm run build` verifies it, and deployment packaging includes it. Deploy Node, bridge and gateway before the lightweight browser client. This section describes source, not a hosted rollout. See [the implementation plan](../docs/server-dictionary-implementation-plan.md).
+
+
 ## Independent dictionary build pipeline
 
 `npm run dict:build` builds the standalone SQLite dictionary CLI. It includes a
 1,000-word editorial common-word pilot, resumable generation with durable
 request/token limits, explicit draft review, approved-only release artifacts and
 verified backups. The dictionary database is separate from accounts and sync;
-generation/audit do not change live lookup. The approved pilot is now packaged for browser-local lookup with additive, legacy-compatible snapshot metadata.
+generation/audit do not change live lookup. The approved catalog is now sealed for server lookup with additive, legacy-compatible snapshot metadata.
 See [commands, storage, limits and review workflow](docs/dictionary-build.md) and
 [the reviewed 1,000-word integration](docs/verification/2026-11-06-reviewed-dictionary.md).
 
@@ -57,8 +66,7 @@ routing group. The live service also uses this group after a configuration-only
 change and `rememberme-api` restart. See [routing-group verification](docs/verification/2026-10-27-translator-group.md).
 Explicit `MAGPIE_MODEL` overrides remain supported for word translation. The optional
 sentence explainer uses `MAGPIE_CONTEXT_MODEL`, falling back to `MAGPIE_MODEL`
-only when the separate setting is empty. Preserve the old explanation policy in
-a separate Magpie group before tuning `group/translator`. Set `MAGPIE_API_KEY=magpie-rememberme` for
+only when the separate setting is empty. The live sentence setting selects `zhipu/glm-5.3-flash` independently of the word group. Set `MAGPIE_API_KEY=magpie-rememberme` for
 the verified loopback app label, or a private gateway key for a remote gateway.
 The web administration key is not an API credential. No provider secret is sent
 to clients. See [Magpie's integration contract](https://github.com/yetone/magpie/blob/main/docs/integrating.md).
@@ -96,8 +104,7 @@ The historical deployment descriptions below predate this migration; the
 [dated Magpie deployment record](docs/verification/2026-10-24-magpie.md) records actual cutover and verification.
 
 The runtime is Node/Hono with SQLite on Tencent Lighthouse. The configured
-translation provider is Magpie; Hermes remains a rollback option. Public lookup
-uses the personal Worker and a private VPC connection to the loopback bridge.
+translation provider is Magpie; Hermes remains a rollback option. Current extension builds use the direct Caddy route to the loopback bridge. Older builds reach that bridge through the personal Worker and private VPC connection.
 For dated account-ingress and login acceptance, see the release records above
 and [deployment and host inspection](docs/tencent-deployment.md).
 

@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, reactive, type App } from 'vue';
 import PracticeMeaning from './PracticeMeaning.vue';
 const { get, close } = vi.hoisted(() => ({ get: vi.fn(), close: vi.fn(async () => {}) }));
-vi.mock('~/services/translation-cache', () => ({ TranslationCache: class { get = get; close = close; } }));
+vi.mock('~/services/lookup-cache-client', () => ({ readCachedWord: get }));
 let app: App, root: HTMLElement;
-beforeEach(() => { get.mockReset().mockResolvedValue(undefined); root = document.createElement('div'); document.body.append(root); });
+beforeEach(() => { get.mockReset().mockResolvedValue({}); root = document.createElement('div'); document.body.append(root); });
 afterEach(() => { app?.unmount(); root.remove(); });
 async function mount(word: string | undefined, source = 'wordnet') {
   const props = reactive({ word, source, meaning: 'To stop an action' });

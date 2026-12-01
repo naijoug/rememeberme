@@ -12,8 +12,8 @@ with tempfile.TemporaryDirectory(prefix="rememberme-clean-source-") as temporary
     shutil.copytree(root / "frontend/apple", clean / "frontend/apple",
                     ignore=shutil.ignore_patterns(".build", "DerivedData", "xcuserdata", ".swiftpm", "*.xcuserstate"))
     shutil.copytree(root / "contracts", clean / "contracts", ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copytree(root / "frontend/browser-extension/public/dictionary/wordnet",
-                    clean / "frontend/browser-extension/public/dictionary/wordnet")
+    shutil.copytree(root / "backend/resources/dictionaries/wordnet",
+                    clean / "backend/resources/dictionaries/wordnet")
     service = clean / "frontend/browser-extension/services"
     service.mkdir(parents=True)
     shutil.copy2(root / "frontend/browser-extension/services/definition-utils.ts", service / "definition-utils.ts")
@@ -46,6 +46,10 @@ with tempfile.TemporaryDirectory(prefix="rememberme-clean-source-") as temporary
         print(result.stdout[-12000:] + result.stderr[-12000:], flush=True)
         raise RuntimeError("Clean source Swift tests failed")
     print("Clean source core tests passed.", flush=True)
+    build = ["swift", "build", "--disable-sandbox", "--scratch-path", str(Path(temporary) / "swift-build"),
+             "--cache-path", str(Path(temporary) / "swift-cache")]
+    subprocess.run([*build, "--product", "RememberMeProbe"], cwd=package, env=env, check=True)
+    binaries = Path(subprocess.check_output([*build, "--show-bin-path"], cwd=package, env=env, text=True).strip())
     subprocess.run(["python3", "frontend/apple/scripts/verify-process-recovery.py",
-                    str(Path(temporary) / "swift-build/arm64-apple-macosx/debug/RememberMeProbe")], cwd=clean, check=True)
+                    str(binaries / "RememberMeProbe")], cwd=clean, check=True)
     print("Clean source verification finished; disposable snapshot removed on exit.", flush=True)

@@ -1,3 +1,4 @@
+import { ENTRY_PATH, CATALOG_PATH, CATALOG_MAX_BYTES, ENTRY_TIMEOUT_MS } from '../../../contracts/dictionary-lookup';
 import { LOOKUP_SERVICE_ORIGIN } from '~/config/backend';
 import { lookupCancelled } from './shared-lookup';
 import { EXPLANATION_PATH, EXPLANATION_CAPABILITIES_PATH } from '../../../contracts/context-explanation';
@@ -17,10 +18,10 @@ export class PublicLookupClient {
   constructor(private origin = LOOKUP_SERVICE_ORIGIN, private fetcher: typeof fetch = fetch) {}
   async request<T>(path: string, method: string, body: unknown, signal?: AbortSignal): Promise<T> {
     if (signal?.aborted) throw lookupCancelled();
-    if (!((['/api/v1/public/lookup/dictionary', '/api/v1/public/lookup/translation', EXPLANATION_PATH].includes(path) && method === 'POST') || (path === EXPLANATION_CAPABILITIES_PATH && method === 'GET' && body === undefined))) throw new Error('Invalid lookup request.');
+    if (!((['/api/v1/public/lookup/dictionary', '/api/v1/public/lookup/translation', ENTRY_PATH, EXPLANATION_PATH].includes(path) && method === 'POST') || ([EXPLANATION_CAPABILITIES_PATH, CATALOG_PATH].includes(path) && method === 'GET' && body === undefined))) throw new Error('Invalid lookup request.');
     const translation = path.endsWith('/translation');
     const encoded = method === 'GET' ? undefined : JSON.stringify(body);
-    const deadline = Date.now() + (translation ? TRANSLATION_REQUEST_BUDGET_MS : path === EXPLANATION_PATH ? 20_000 : 8_000);
+    const deadline = Date.now() + (path === ENTRY_PATH || path === CATALOG_PATH ? ENTRY_TIMEOUT_MS : translation ? TRANSLATION_REQUEST_BUDGET_MS : path === EXPLANATION_PATH ? 20_000 : 8_000);
     for (let attempt = 0; ; attempt++) {
       if (signal?.aborted) throw lookupCancelled();
       const remaining = deadline - Date.now();
@@ -83,7 +84,7 @@ export class PublicLookupClient {
           void response.body?.cancel().catch(() => {});
           throw new LookupFailure('Lookup service returned an invalid response.');
         }
-        return await readJSON(response, 256 * 1024) as T;
+        return await readJSON(response, path === CATALOG_PATH ? CATALOG_MAX_BYTES : 256 * 1024) as T;
       })(), deadline, cancelled]);
     } catch (error) {
       if (signal?.aborted) throw lookupCancelled();

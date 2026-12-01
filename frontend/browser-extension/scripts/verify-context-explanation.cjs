@@ -1,4 +1,4 @@
-// Opt-in build only. Real extension ports/UI; synthetic in-worker responses; disposable profile.
+// Real extension ports and UI with synthetic in-worker responses in a disposable profile.
 const { chromium } = require(process.env.REMEMBERME_PLAYWRIGHT_PATH || 'playwright');
 const { mkdtemp, mkdir, writeFile, rm } = require('node:fs/promises');
 const { createServer } = require('node:http');
@@ -9,7 +9,7 @@ const root=path.resolve(__dirname,'..');
   const output=process.env.REMEMBERME_ACCEPTANCE_DIR || path.join(root,'.qa/context-explanation');await mkdir(output,{recursive:true});
   const server=createServer((_req,res)=>{res.writeHead(200,{'Content-Type':'text/html'});res.end('<!doctype html><html><title>Sentence fixture</title><style>body{font:24px Georgia;background:#faf9f6;color:#243029;padding:80px}p{max-width:650px;line-height:1.7}</style><h1>Sentence fixture</h1><p>The <span id="word">bank</span> raised interest rates.</p></html>');});
   let context;
-  const results={checks:[],limitations:['Disposable Chrome and synthetic model output; no real provider quality or billing verification.','Opt-in test build only; production build and backend defaults stay disabled.']};
+  const results={checks:[],limitations:['Disposable Chrome and synthetic model output; no real provider quality or billing verification.']};
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
     const extension=path.join(root,'.output/chrome-mv3');
@@ -19,11 +19,19 @@ const root=path.resolve(__dirname,'..');
       const nativeFetch=globalThis.fetch;
       globalThis.fixture={enabled:true,mode:'success',posts:[],aborts:0,translations:0,pending:[]};
       globalThis.fetch=async(url,init={})=>{
-        if(!String(url).startsWith('https://rememberme-lookup.couplelabs.workers.dev/'))return nativeFetch(url,init);
+        const requestURL = new URL(String(url), self.location.href);
+        if (!requestURL.pathname.startsWith('/api/v1/public/lookup/')) return nativeFetch(url, init);
+        if (requestURL.origin !== 'https://rememberme.couplelabs.cn') throw new Error('Unexpected lookup origin for ' + requestURL.pathname);
         const state=globalThis.fixture;
         const json=value=>new Response(JSON.stringify(value),{headers:{'Content-Type':'application/json'}});
         if(String(url).endsWith('/capabilities'))return json({schemaVersion:1,enabled:state.enabled,maxContextLength:1000,maxBodyBytes:16384,explanationVersion:'context-v1'});
+        if(String(url).endsWith('/entry')){
+          const {word}=JSON.parse(init.body), missing={status:'not_found'};
+          return json({schemaVersion:1,word,bundleVersion:'0'.repeat(64),definition:missing,translation:missing,phonetics:missing,categories:missing});
+        }
         if(String(url).endsWith('/translation')){
+          const {word}=JSON.parse(init.body);
+          if (!['coalesced','cancelled'].includes(word)) return json({translation:{text:'合成释义',source:'magpie',target:'zh-CN'}});
           state.translations++;
           return new Promise((resolve,reject)=>{
             state.pending.push(()=>resolve(json({translation:{text:'合成释义',source:'magpie',target:'zh-CN'}})));

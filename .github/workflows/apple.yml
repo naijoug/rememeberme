@@ -24,7 +24,8 @@ jobs:
         run: python3 frontend/apple/scripts/verify-dictionary-assets.py
       - name: Swift disk and domain tests
         working-directory: frontend/apple/Packages/RememberMeCore
-        run: swift test
+        # Keep deadline-sensitive transport tests independent of other suites on the shared runner.
+        run: swift test --no-parallel
       - name: Native presentation models
         working-directory: frontend/apple/Packages/RememberMeUI
         run: swift test

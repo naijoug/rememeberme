@@ -51,6 +51,7 @@ export async function verifyReleaseDirectory(directory, expectedVersion) {
   assert.match(expectedVersion, /^\d+\.\d+\.\d+$/);
   const [major, minor, patch] = expectedVersion.split('.').map(Number);
   const accounts = major > 0 || minor > 1 || (minor === 1 && patch >= 4);
+  const serverDictionary = major > 0 || minor > 1 || (minor === 1 && patch >= 8);
   const practice = major > 0 || minor > 1 || (minor === 1 && patch >= 6);
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.version, expectedVersion);
@@ -65,6 +66,7 @@ export async function verifyReleaseDirectory(directory, expectedVersion) {
   async function walk(folder) {
     for (const entry of await readdir(folder, { withFileTypes: true })) {
       const path = join(folder, entry.name), name = relative(root, path).replaceAll('\\', '/');
+      if (serverDictionary) assert.ok(!name.startsWith('dictionary/'), 'Full dictionary must not be shipped: ' + name);
       assert.ok(!entry.isSymbolicLink(), 'Symlink in ZIP: ' + name);
       assert.ok(!/(^|\/)(?:\.env(?:\.|$)|node_modules|\.local-feedback)|\.(?:pem|token|map)$/.test(name), 'Private/development file: ' + name);
       if (entry.isDirectory()) await walk(path);
@@ -72,12 +74,15 @@ export async function verifyReleaseDirectory(directory, expectedVersion) {
     }
   }
   await walk(root);
+  if (serverDictionary) assert.ok(inventory.reduce((sum, file) => sum + file.bytes, 0) <= 3 * 1024 * 1024, 'Extension exceeds 3 MiB size budget');
   return { version: manifest.version, checkedResources: visited.size, files: inventory.sort((a, b) => a.path.localeCompare(b.path)) };
 }
 
 export async function verifyReleaseZip(archive, expectedVersion) {
   const fixture = await mkdtemp(join(tmpdir(), 'rememberme-release-integrity-'));
   try {
+    const [major, minor, patch] = expectedVersion.split('.').map(Number);
+    if (major > 0 || minor > 1 || (minor === 1 && patch >= 8)) assert.ok((await stat(archive)).size <= 1.5 * 1024 * 1024, 'ZIP exceeds 1.5 MiB size budget');
     const entries = execFileSync('unzip', ['-Z1', archive], { encoding: 'utf8' }).trim().split('\n');
     assert.ok(entries.every(name => !name.startsWith('/') && !name.split('/').includes('..')), 'Unsafe ZIP member');
     execFileSync('unzip', ['-q', archive, '-d', fixture]);

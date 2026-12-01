@@ -1,5 +1,5 @@
+import { LOOKUP_CACHE_ORIGIN } from '~/config/backend';
 import { storage } from 'wxt/utils/storage';
-import { LOOKUP_SERVICE_ORIGIN } from '~/config/backend';
 import type { Translation } from '~/types';
 import { isTranslation } from './definition-utils';
 import { isEnglishWord } from './word-utils';
@@ -13,7 +13,8 @@ export interface TranslationCacheEntry {
   key: string; word: string; format: 1; translation: Translation;
   timestamp: number; lastUsed: number; legacyAnonymous?: boolean;
 }
-export const translationCacheKey = (word: string) => JSON.stringify([LOOKUP_SERVICE_ORIGIN, 'public:v3', 'zh-CN', word]);
+// Both routes serve the same anonymous translations. Retain the released IndexedDB keys.
+export const translationCacheKey = (word: string) => JSON.stringify([LOOKUP_CACHE_ORIGIN, 'public:v3', 'zh-CN', word]);
 export const translationCacheFresh = (entry: TranslationCacheEntry, now = Date.now()) =>
   now - entry.timestamp < (entry.translation.source === 'mymemory' && !entry.legacyAnonymous ? 3_600_000 : 7 * 86_400_000);
 function valid(entry: unknown, word: string): entry is TranslationCacheEntry {
@@ -36,7 +37,7 @@ export class TranslationCache {
   constructor(private name = TRANSLATION_CACHE_DATABASE, private limit = TRANSLATION_CACHE_LIMIT,
     private legacyRead: () => Promise<unknown> = () => storage.getItem('local:translationCache'),
     // Interactive lookup retains its short budget; a nonblocking local display may wait longer.
-    private readBudgetMs = READ_BUDGET_MS) {}
+    private readBudgetMs = READ_BUDGET_MS, private readOnly = false) {}
 
   async get(word: string): Promise<TranslationCacheEntry | undefined> {
     let entry = this.memory.get(word);
@@ -48,7 +49,7 @@ export class TranslationCache {
     }
     if (!valid(entry, word)) return;
     this.remember(entry);
-    this.enqueue(async db => {
+    if (!this.readOnly) this.enqueue(async db => {
       await this.transaction(db, 'readwrite', stores => {
         const request = stores.entries.get(entry!.key);
         request.onsuccess = () => {
@@ -101,7 +102,7 @@ export class TranslationCache {
         resolve(request.result);
       };
     });
-    this.connection = opened.then(async db => { await this.migrate(db).catch(() => {}); return db; })
+    this.connection = opened.then(async db => { if (!this.readOnly) await this.migrate(db).catch(() => {}); return db; })
       .catch(error => { this.connection = undefined; throw error; });
     return this.connection;
   }

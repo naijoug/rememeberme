@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFINITION_SERVICE_MS } from '../../../contracts/dictionary-lookup';
 import { DictionaryService } from './dictionary';
 vi.mock('./public-lookup', () => ({ publicLookupClient: { request: vi.fn() } }));
 
@@ -42,7 +43,7 @@ describe('dictionary requests (mock network)', () => {
     expect(await dictionary.getDefinition('apple')).toEqual(local); expect(request).not.toHaveBeenCalled();
     dictionary = new DictionaryService(async () => null, backend);
     const assertion = expect(dictionary.getDefinition('apple')).rejects.toThrow(/taking too long/);
-    await vi.advanceTimersByTimeAsync(8500); await assertion;
+    await vi.advanceTimersByTimeAsync(DEFINITION_SERVICE_MS); await assertion;
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

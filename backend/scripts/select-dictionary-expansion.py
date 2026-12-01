@@ -105,7 +105,7 @@ def main():
     if out.exists():
         raise ValueError('Selection output must be a new directory')
     wn = {}
-    for path in (ROOT.parent / 'frontend/browser-extension/public/dictionary/wordnet').glob('??.json'):
+    for path in (ROOT / 'resources/dictionaries/wordnet').glob('??.json'):
         wn.update(json.loads(path.read_text()))
     with source.open(newline='') as stream:
         selected, eligible = choose(csv.DictReader(stream), existing, wn, args.target - len(existing))

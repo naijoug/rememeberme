@@ -1,5 +1,9 @@
 # Tencent Lighthouse deployment
 
+## Sentence explanation repair — 2026-12-01
+
+The live API selects the explicit Magpie model `zhipu/glm-5.3-flash` for sentence explanations. The extension uses the direct Tencent lookup site for both capability discovery and explanations. See [model trace, acceptance and rollback](verification/2026-12-01-context-repair.md).
+
 ## Word-routing activation — 2026-11-05
 
 Active runtime: `/opt/rememberme/releases/20261105-routing-8b3ca3f-4f083178/runtime`.

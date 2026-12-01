@@ -7,12 +7,7 @@ versioned word selections, generates bilingual drafts through a private
 chat-completions endpoint, resumes interrupted work, records review decisions,
 exports drafts for review, preserves immutable approved editions, publishes JSON
 shards, and creates verified SQLite backups. Generation/audit commands do not
-activate client lookup. A separate packaging step produces reviewed browser
-assets; the browser integration is active for the approved catalog (pilot plus
-reviewed expansion editions). See the browser dictionary guide for its current
-packaged count and version. The live
-API routes, account database, Apple lookup providers and legacy wire shape stay
-separate from this pipeline.
+activate client lookup. A separate packaging step produces reviewed runtime assets. Browser 0.1.8 queries these through the server entry API; the approved catalog is sealed with WordNet and IPA in `resources/dictionaries`. Generation and audit alone never activate a runtime release. The account database, Apple lookup providers and legacy wire shape remain separate. See the browser dictionary guide for current coverage and the runtime bundle README for sealing and rollout.
 
 The pilot selection is [1,000 common spellings](../dictionary/pilot-1000.json),
 with [explicit selection limitations](../dictionary/README.md). Generated content
@@ -153,7 +148,7 @@ entries are excluded. It writes a new directory with SHA-256 sharded JSON,
 manifest, source selection metadata and review audit. It verifies shard hashes
 before renaming the staging directory into place. Existing releases are never
 overwritten. No active release pointer is changed. This is a build artifact. The separate approved-edition packaging step below
-produces the browser runtime format; Apple local lookup is not changed.
+produces the runtime shard format consumed by the server; Apple local lookup is not changed.
 
 ## Backup and verification
 
@@ -250,12 +245,12 @@ from the complete approval packet; repeated identical approval is idempotent.
 `status --build BUILD_ID` reports approved editions alongside untouched draft
 states. Publishing and packaging never overwrite an existing directory. Stage
 future packs into a new directory, review the source-asset diff, then update the
-checked-in browser asset directory deliberately. Previous releases and backups
+checked-in backend resource bundle deliberately. Previous releases and backups
 remain available for rollback.
 
 The packer accepts only complete reviewed editions with matching review/content
 hashes. It strips private editorial notes from client data and writes the pinned
-manifest and shards. The browser checks exact spellings, bytes and SHA-256, then
+manifest and shards. The server checks exact spellings, bytes and SHA-256, then
 maps entries into compatible `Definition` snapshots. Publication metadata is
 additive; `translation.source = 'magpie'` is retained as a legacy wire/native
 compatibility value, not the actual generation provider of every entry.
@@ -307,8 +302,7 @@ set `REMEMBERME_EXPECTED_WORDS=10000` to pin the expected expansion size.
 ## Exam categories and missing-word coverage
 
 The selected six-list expansion is complete: 15,434 reviewed keys, with zero
-missing supported words in each pinned list. For this complete catalog use
-`REMEMBERME_EXPECTED_WORDS=15434` in browser acceptance. The preceding section
+missing supported words in each pinned list. For this complete catalog run the backend `dictionary-assets.test.ts` full parity check and the extension `verify-server-dictionary.cjs` transport/cache acceptance. `REMEMBERME_EXPECTED_WORDS=15434` applies only to the historical packaged-client harness. The preceding section
 records the initial 10,000-word milestone. See the
 [completion receipt](verification/2026-11-09-dictionary-progress.md) for exact
 versions, exclusions and validation.
