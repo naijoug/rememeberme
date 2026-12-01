@@ -1,5 +1,9 @@
 # Chrome release preparation
 
+## 0.1.10 — editable field privacy and provider cooldown
+
+Upload `.output/remember-me-0.1.10-chrome.zip` to the existing Remember Me item. The permission set is unchanged. Existing device credentials migrate before legacy storage is cleared.
+
 ## 0.1.9 — server dictionary and Tencent direct lookup
 
 The Chrome extension requests uncached entries and the category catalog from the Tencent API. Consented sentence explanations use the same direct origin. Existing saved vocabulary and local practice remain available. The release archive is `.output/remember-me-0.1.9-chrome.zip`.

@@ -117,6 +117,15 @@ afterEach(() => {
 });
 
 describe('content selection flow (mock browser runtime)', () => {
+  it.each(['<div contenteditable="plaintext-only"><p>apple</p></div>', '<div role="textbox"><p>apple</p></div>'])(
+    'keeps selections in draft editors local: %s', async html => {
+      document.body.innerHTML = html;
+      await select('apple');
+      expect(lookups).toHaveLength(0);
+      expect(ui('.word')).toBeNull();
+    },
+  );
+
   it('keeps the card open when its body or the page scrolls', async () => {
     await select('apple');
     await resolve(lookups[0]);

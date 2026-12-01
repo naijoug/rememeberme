@@ -129,12 +129,19 @@ function ensureUi() {
   popupApp.mount(mount);
 }
 
+function inEditor(target: EventTarget | null): boolean {
+  const element = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+  return !!element?.closest('input, textarea, [role~="textbox"], [role~="searchbox"], [contenteditable]:not([contenteditable="false" i])');
+}
+
 function selectText(event: MouseEvent) {
   if (!context.isValid || !siteEnabled || event.button !== 0) return;
   if (isInsidePopup(event) || pointerStartedInside) { cancelPendingSelection(); return; }
   cancelPendingSelection();
   const selection = window.getSelection();
   if (!selection?.rangeCount || !isEnglishWord(selection.toString())) return;
+  if (document.designMode?.toLowerCase() === 'on' || event.composedPath().some(inEditor)
+    || inEditor(selection.anchorNode) || inEditor(selection.focusNode)) return;
   const range = selection.getRangeAt(0);
   if (popupShadow && (selection.anchorNode?.getRootNode() === popupShadow || selection.focusNode?.getRootNode() === popupShadow)) return;
   if (state.visible && selectedRange && range.startContainer === selectedRange.startContainer && range.endContainer === selectedRange.endContainer &&
