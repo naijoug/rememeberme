@@ -33,6 +33,12 @@
 - Keep review summaries and useful structured acceptance receipts in documentation when appropriate. Refer to local-only images with code-formatted paths; do not add Markdown image embeds or links that imply the files exist in a fresh clone.
 - Product icons, deliberate design references and approved store artwork are source assets, not disposable verification captures.
 
+## Release from main
+
+- Merge release changes into `main` through a PR first. Fetch `origin/main`, verify that it contains the feature commit, and record the exact main commit selected for the release.
+- Build the production backend archive and browser extension ZIP from a clean checkout of that main commit. Feature-branch builds can be used for testing. Run the release checks on the newly built artifacts and record their SHA-256 digests.
+- Use those verified artifacts for the authorized production deployment, GitHub release and store submission. Point any release tag at the recorded main commit. If the release needs a source change, merge it and repeat the build and verification before publishing.
+
 ## Finish and verify
 
 - Continue authorized local edits and checks through completion. Current automated tests use disposable mocks with no production access; fix failures caused by the change and rerun affected checks without repeated approval.

@@ -1,5 +1,7 @@
 # Chrome release preparation
 
+Build the upload ZIP after the release PR merges, from the exact main commit recorded for the release. See the [repository release workflow](../../../../AGENTS.md#release-from-main).
+
 ## 0.1.10 — editable field privacy and provider cooldown
 
 Upload `.output/remember-me-0.1.10-chrome.zip` to the existing Remember Me item. The permission set is unchanged. Existing device credentials migrate before legacy storage is cleared.
