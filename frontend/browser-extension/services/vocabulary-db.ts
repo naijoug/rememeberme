@@ -2,15 +2,24 @@ export class VocabularyDB {
   private connection?: Promise<IDBDatabase>;
   constructor(private name = 'rememberme-vocabulary-v2') {}
   private open(): Promise<IDBDatabase> {
-    return this.connection ??= new Promise((resolve, reject) => {
+    return this.connection ??= new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(this.name, 1);
+      let blocked = false;
       request.onupgradeneeded = () => request.result.createObjectStore('partitions');
       request.onsuccess = () => {
+        // A blocked open can still succeed after its caller has retried.
+        if (blocked) { request.result.close(); return; }
         request.result.onversionchange = () => { request.result.close(); this.connection = undefined; };
         resolve(request.result);
       };
-      request.onerror = () => { this.connection = undefined; reject(request.error); };
-      request.onblocked = () => reject(new Error('Close older extension pages to complete the vocabulary upgrade.'));
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => {
+        blocked = true;
+        reject(new Error('Close older extension pages to complete the vocabulary upgrade.'));
+      };
+    }).catch(error => {
+      this.connection = undefined;
+      throw error;
     });
   }
   async read<T>(key: string): Promise<T | undefined> {

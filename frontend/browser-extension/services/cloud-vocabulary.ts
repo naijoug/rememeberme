@@ -143,7 +143,10 @@ export class CloudVocabulary {
       const connection = await this.client.current();
       const expected = connection ? 'account:' + await sha(connection.origin) + ':' + connection.credentials.userId : undefined;
       if (this.allowAccountSelection && selected && selected === expected) this.owner = selected;
-    })());
+    })().catch(error => {
+      this.ready = undefined;
+      throw error;
+    }));
   }
   private async state(owner?: string): Promise<Partition> {
     await this.initialize();
