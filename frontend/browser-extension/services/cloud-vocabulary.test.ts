@@ -77,6 +77,32 @@ function fixture() {
     expose: () => { expose = true; }, noOpHistory: () => { noOpHistory = true; },
     restore: () => { epoch = 'restored-epoch'; states.clear(); events.clear(); receipts.clear(); } };
 }
+it('retries initialization on the same repository after a transient read failure', async () => {
+  local.values.set('local:words', legacy);
+  const database = new VocabularyDB('fixture-' + crypto.randomUUID());
+  const failure = new Error('Temporary vocabulary read failure');
+  vi.spyOn(database, 'read').mockRejectedValueOnce(failure);
+  const repository = new CloudVocabulary(database, fixture().client);
+
+  await expect(repository.exportData()).rejects.toBe(failure);
+  expect(JSON.parse(await repository.exportData())).toEqual(legacy);
+});
+
+it('can reopen the vocabulary after a blocked upgrade', async () => {
+  local.values.set('local:words', legacy);
+  const repository = new CloudVocabulary(new VocabularyDB('fixture-' + crypto.randomUUID()), fixture().client);
+  const open = indexedDB.open.bind(indexedDB);
+  const spy = vi.spyOn(indexedDB, 'open').mockImplementationOnce((name, version) => {
+    const request = open(name, version);
+    queueMicrotask(() => request.onblocked?.(new IDBVersionChangeEvent('blocked')));
+    return request;
+  });
+  try {
+    await expect(repository.exportData()).rejects.toThrow('Close older extension pages');
+    expect(JSON.parse(await repository.exportData())).toEqual(legacy);
+  } finally { spy.mockRestore(); }
+});
+
 it('retains the original local store and preserves legacy JSON, literal source data and reset semantics across restart', async () => {
   local.values.set('local:words', legacy);
   const name = 'fixture-' + crypto.randomUUID(), first = new CloudVocabulary(new VocabularyDB(name), fixture().client);
