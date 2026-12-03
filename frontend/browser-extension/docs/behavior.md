@@ -2,7 +2,8 @@
 
 ## Word dictation (source update, 2026-11-08)
 
-- The vocabulary entry is **单词听写**. It opens the existing practice tab using the
+- The vocabulary list header has a headphones button immediately before Settings,
+  with **单词听写** as its tooltip and accessible name. It opens the existing practice tab using the
   currently selected owner. Initial account downloads/recovery still block practice;
   opening it never signs in or toggles sync.
 - Exactly two modes are available: **看词跟写** (`copy`) and **模糊听写** (`recall`).

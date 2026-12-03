@@ -2,6 +2,10 @@
 
 Build the upload ZIP after the release PR merges, from the exact main commit recorded for the release. See the [repository release workflow](../../../../AGENTS.md#release-from-main).
 
+## 0.1.12 — headphones shortcut for dictation
+
+The vocabulary list now opens dictation from the headphones icon beside Settings. The button shows **单词听写** on hover and uses the same accessible name for screen readers. The Chrome update is `.output/remember-me-0.1.12-chrome.zip`.
+
 ## 0.1.11 — vocabulary initialization recovery
 
 Use `.output/remember-me-0.1.11-chrome.zip` for this update. After a temporary storage failure, reopening the vocabulary retries initialization in the same background worker. If an older extension page blocks a database upgrade, close that page and retry.
