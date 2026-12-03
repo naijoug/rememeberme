@@ -11,7 +11,7 @@ The extension no longer ships complete dictionaries. English, Chinese and IPA sh
 
 ## Word dictation (source update, 2026-11-08)
 
-Open **单词听写** from the vocabulary popup. **看词跟写** highlights letters directly
+Select the headphones icon (**单词听写**) next to Settings in the vocabulary popup. **看词跟写** highlights letters directly
 on the word; **模糊听写** frosts the underlying reference letters, IPA and meaning
 while keeping entered characters sharp. Both modes play local American speech on
 start/resume and automatically continue after a complete correct word. Alt+P
