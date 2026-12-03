@@ -115,7 +115,19 @@
 .rm-theme .rm-header { min-height: 58px; display: flex; align-items: center; gap: 8px; padding: 11px 20px; border-bottom: 1px solid var(--rm-border); flex-shrink: 0; }
 .rm-theme .brand-mark { width: 36px; height: 36px; flex-shrink: 0; }
 .rm-theme .rm-brand { font-size: 17px; font-weight: 600; letter-spacing: -.025em; flex: 1; }
-.rm-theme .rm-header-actions { display: flex; gap: 4px; position: relative; }
+.rm-theme .rm-header-actions { display: flex; align-items: center; gap: 4px; position: relative; }
+.rm-theme .dictation-button {
+  width: 32px;
+  height: 32px;
+  border: 1px solid light-dark(#ccdafa, #3c4d69);
+  border-radius: 50%;
+  background: light-dark(#eef4ff, #252e3d);
+  color: light-dark(#315ca8, #acc8ff);
+}
+.rm-theme .dictation-button:hover:not(:disabled) {
+  background: light-dark(#e0eaff, #303d52);
+  color: light-dark(#234b92, #c7daff);
+}
 .rm-theme .vocabulary-main { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
 .rm-theme .list-tools { padding: 18px 22px 8px; flex-shrink: 0; }
 .rm-theme .search-field { display: flex; align-items: center; gap: 9px; min-height: 39px; padding: 0 11px; background: var(--rm-soft); border: 1px solid var(--rm-border); border-radius: 7px; color: var(--rm-muted); }

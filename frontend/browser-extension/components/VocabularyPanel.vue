@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import { Bookmark, Download, Settings, NavArrowLeft, NavArrowRight, Refresh, Search, Trash, Upload, IconoirProvider } from '@iconoir/vue';
+import { Bookmark, Download, Headset, Settings, NavArrowLeft, NavArrowRight, Refresh, Search, Trash, Upload, IconoirProvider } from '@iconoir/vue';
 import type { WordEntry } from '~/types';
 import type { ResolvedTheme, ThemePreference } from '~/types/theme';
 import WordList from './WordList.vue';
@@ -87,6 +87,10 @@ async function importFile(event: Event) {
         <img class="brand-mark" :src="logoUrl" width="30" height="30" alt="" />
         <h1 class="rm-brand">Remember Me</h1>
         <div class="rm-header-actions">
+          <button v-if="words.length && !selectedEntry" type="button" class="rm-icon-btn dictation-button"
+            aria-label="单词听写" title="单词听写" :disabled="busy || loading" @click="emit('practice')">
+            <Headset width="18" height="18" aria-hidden="true" />
+          </button>
           <button ref="settingsButton" class="rm-icon-btn" aria-label="Settings" title="Settings" @click="openSettings">
             <Settings width="21" height="21" aria-hidden="true" />
           </button>
@@ -160,7 +164,6 @@ async function importFile(event: Event) {
         </div>
       </div>
       <template v-else-if="words.length">
-        <button class="rm-button" :disabled="busy || loading" @click="emit('practice')">单词听写</button>
         <div class="list-tools">
           <label class="search-field"><Search width="17" height="17" aria-hidden="true" /><input v-model="query" type="search" aria-label="Search vocabulary" placeholder="Find a word" /></label>
           <div class="list-heading"><div><strong>Vocabulary</strong><span class="word-total"><template v-if="query.trim() || category">{{ displayedWords.length }} of </template>{{ words.length }} {{ words.length === 1 ? 'word' : 'words' }}</span></div>
