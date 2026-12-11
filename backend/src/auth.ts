@@ -49,30 +49,37 @@ export async function githubCallback(request: Request, env: Bindings): Promise<R
   const claim = await env.DB.prepare('UPDATE auth_flows SET claimed_by=? WHERE state_hash=? AND expires_at>? AND claimed_by IS NULL RETURNING *')
     .bind(nonce, hash, now).all<FlowRow>();
   const flow = claim.results[0]; if (!flow) throw new ApiError('LOGIN_STATE_REJECTED', 401);
+  let profile: { id: number; login: string };
+  const signal = AbortSignal.timeout(17_000);
   try {
-    const response = await providerJSON('https://github.com/login/oauth/access_token', { method: 'POST',
+    const response = await providerJSON('https://github.com/login/oauth/access_token', { method: 'POST', signal,
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code,
         redirect_uri: env.PUBLIC_ORIGIN + '/auth/github/callback', code_verifier: flow.provider_verifier }) });
     if (!object(response) || typeof response.access_token !== 'string') throw new ApiError('LOGIN_PROVIDER_REJECTED', 401);
-    const profile = await providerJSON('https://api.github.com/user', { headers: {
+    const user = await providerJSON('https://api.github.com/user', { signal, headers: {
       Authorization: `Bearer ${response.access_token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'Remember-Me' } });
-    if (!object(profile) || !Number.isSafeInteger(profile.id) || !text(profile.login, 100)) throw new ApiError('LOGIN_PROVIDER_REJECTED', 401);
-    const userId = 'user:' + crypto.randomUUID(), oneTimeCode = token(), epoch = token();
-    await env.DB.batch([
-      env.DB.prepare('INSERT INTO users(id,provider_id,login,sync_epoch,created_at) VALUES(?,?,?,?,?) ON CONFLICT(provider_id) DO UPDATE SET login=excluded.login')
-        .bind(userId, String(profile.id), profile.login, epoch, now),
-      env.DB.prepare('UPDATE auth_flows SET user_id=(SELECT id FROM users WHERE provider_id=?),code_hash=?,code_expires_at=?,provider_verifier=\'\' WHERE state_hash=? AND claimed_by=?')
-        .bind(String(profile.id), await sha(oneTimeCode), now + 120_000, hash, nonce)
-    ]);
-    const callback = new URL(flow.callback); callback.searchParams.set('state', flow.client_state); callback.searchParams.set('code', oneTimeCode);
-    return new Response(null, { status: 302, headers: { Location: callback.toString(), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
-      'Set-Cookie': 'rm_auth_flow=; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=0' } });
+    if (!object(user) || typeof user.id !== 'number' || !Number.isSafeInteger(user.id) || !text(user.login, 100)) throw new ApiError('LOGIN_PROVIDER_REJECTED', 401);
+    profile = { id: user.id, login: user.login };
   } catch (error) {
-    // A provider failure consumes this browser state. Start a fresh login, rather
-    // than allowing an attacker to replay a provider code on the same flow.
-    throw error instanceof ApiError ? error : new ApiError('LOGIN_PROVIDER_UNAVAILABLE', 502, true);
+    if (!(error instanceof ApiError) || error.code !== 'LOGIN_PROVIDER_UNAVAILABLE') throw error;
+    return redirectToClient(flow, 'error', 'temporarily_unavailable');
   }
+  const userId = 'user:' + crypto.randomUUID(), oneTimeCode = token(), epoch = token();
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO users(id,provider_id,login,sync_epoch,created_at) VALUES(?,?,?,?,?) ON CONFLICT(provider_id) DO UPDATE SET login=excluded.login')
+      .bind(userId, String(profile.id), profile.login, epoch, now),
+    env.DB.prepare('UPDATE auth_flows SET user_id=(SELECT id FROM users WHERE provider_id=?),code_hash=?,code_expires_at=?,provider_verifier=\'\' WHERE state_hash=? AND claimed_by=?')
+      .bind(String(profile.id), await sha(oneTimeCode), now + 120_000, hash, nonce)
+  ]);
+  return redirectToClient(flow, 'code', oneTimeCode);
+}
+function redirectToClient(flow: FlowRow, key: 'code' | 'error', value: string): Response {
+  const callback = new URL(flow.callback);
+  callback.searchParams.set('state', flow.client_state);
+  callback.searchParams.set(key, value);
+  return new Response(null, { status: 302, headers: { Location: callback.toString(), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
+    'Set-Cookie': 'rm_auth_flow=; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=0' } });
 }
 function credentials(now: number) {
   return { accessToken: token(), refreshToken: token(), accessExpiresAtMs: now + 900_000, refreshExpiresAtMs: now + 30 * 86_400_000 };

@@ -88,6 +88,17 @@ it('validates PKCE and the exact browser callback before exchanging a one-time c
   expect(() => apiOrigin('https://attacker:password@api.example.test')).toThrow();
 });
 
+it.each([true, false])('validates the state before displaying a provider outage (match=%s)', async matches => {
+  const callback = 'https://synthetic.chromiumapp.org/auth/callback';
+  vi.stubGlobal('browser', { identity: { getRedirectURL: () => callback,
+    launchWebAuthFlow: async ({ url }: { url: string }) => callback + '?state='
+      + (matches ? new URL(url).searchParams.get('state') : 'wrong') + '&error=temporarily_unavailable' } });
+  const fetch = vi.fn().mockResolvedValue(reply({ authCapabilities: ['refresh-retry-v1', 'refresh-logout-v1'] }));
+  vi.stubGlobal('fetch', fetch);
+  await expect(new BackendClient().signIn('https://api.example.test')).rejects.toThrow(matches ? 'reach GitHub' : 'Invalid sign-in callback');
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
 it('persists the rotation intent before I/O and retries identical bytes after a response loss and restart', async () => {
   const updated = { ...pair(), accessToken: 'c'.repeat(43), refreshToken: 'd'.repeat(43), accessExpiresAtMs: Date.now() + 900_000 };
   const bodies: string[] = [];

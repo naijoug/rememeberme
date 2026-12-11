@@ -1,5 +1,7 @@
 import XCTest
+#if os(iOS)
 import UIKit
+#endif
 
 final class VocabularyUITests: XCTestCase {
     #if os(macOS)
@@ -10,30 +12,31 @@ final class VocabularyUITests: XCTestCase {
         defer { app.terminate() }
         let word = app.buttons["original, 3"]
         XCTAssertTrue(word.waitForExistence(timeout: 15))
-        word.tap()
+        word.click()
         XCTAssertTrue(app.staticTexts["Forgotten: 3"].waitForExistence(timeout: 5))
         let windowCount = app.windows.count
 
-        app.buttons["open-settings"].tap()
+        app.buttons["open-settings"].click()
         XCTAssertTrue(app.buttons["Sign in with GitHub"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.windows.count, windowCount)
         XCTAssertEqual(app.sheets.count, 0)
-        app.radioButtons["General"].tap()
+        app.buttons["General"].click()
         XCTAssertTrue(app.checkBoxes["Remind me on this device"].waitForExistence(timeout: 5))
-        app.radioButtons["Privacy"].tap()
+        app.buttons["Privacy"].click()
         XCTAssertTrue(app.staticTexts["Complete backups include saved sentences and full URLs. Credentials and pending requests are excluded."].waitForExistence(timeout: 5))
-        app.radioButtons["Updates"].tap()
+        app.buttons["Updates"].click()
         XCTAssertTrue(app.staticTexts["Installed version"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.windows.count, windowCount)
         let screenshot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
         screenshot.name = "Settings inside vocabulary window"; screenshot.lifetime = .keepAlways; add(screenshot)
-        app.buttons["back-to-vocabulary"].tap()
+        app.buttons["back-to-vocabulary"].click()
         XCTAssertTrue(app.staticTexts["Forgotten: 3"].waitForExistence(timeout: 5))
 
         app.typeKey(",", modifierFlags: .command)
         XCTAssertTrue(app.buttons["Sign in with GitHub"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.windows.count, windowCount)
-        word.tap()
+        XCTAssertFalse(app.searchFields["Search vocabulary"].exists)
+        app.buttons["back-to-vocabulary"].click()
         XCTAssertTrue(app.staticTexts["Forgotten: 3"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["back-to-vocabulary"].exists)
     }
@@ -61,6 +64,7 @@ final class VocabularyUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Records (1)"].exists)
         app.terminate()
     }
+    #if os(iOS)
     @MainActor func testReviewDynamicTypeDarkModeAndAccessibility() throws {
         let app = XCUIApplication()
         let store = "ui-" + UUID().uuidString
@@ -103,6 +107,7 @@ final class VocabularyUITests: XCTestCase {
         app.terminate()
     }
 
+    #endif
     @MainActor func testAccountSettingsKeepsDisposableVocabularyAnonymousWithoutSigningIn() {
         let app = XCUIApplication()
         app.launchArguments = ["-rememberme-test-store", "ui-" + UUID().uuidString]

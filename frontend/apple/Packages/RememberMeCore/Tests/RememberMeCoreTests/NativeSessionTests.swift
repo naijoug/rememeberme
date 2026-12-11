@@ -67,7 +67,10 @@ private let origin = try! APIOrigin("https://api.example.test")
     let attempt = try NativeLoginAttempt(origin: origin, deviceName: "synthetic")
     let code = String(repeating: "x", count: 43)
     #expect(try attempt.code(from: URL(string: "rememberme://auth/callback?state=\(attempt.state)&code=\(code)")!) == code)
-    for address in ["rememberme://wrong/callback?state=\(attempt.state)&code=\(code)",
+    let unavailable = URL(string: "rememberme://auth/callback?state=\(attempt.state)&error=temporarily_unavailable")!
+    #expect(throws: AuthenticationError.providerUnavailable) { try attempt.code(from: unavailable) }
+    for address in ["rememberme://auth/callback?state=wrong&error=temporarily_unavailable",
+                    "rememberme://wrong/callback?state=\(attempt.state)&code=\(code)",
                     "rememberme://auth/callback?state=wrong&code=\(code)",
                     "rememberme://auth/callback?state=\(attempt.state)&code=\(code)&code=\(code)",
                     "rememberme://auth/callback?state=\(attempt.state)&code=\(code)&accessToken=unexpected"] {
