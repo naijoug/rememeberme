@@ -10,7 +10,7 @@ root = Path(__file__).resolve().parents[3]
 with tempfile.TemporaryDirectory(prefix="rememberme-clean-source-") as temporary:
     clean = Path(temporary) / "source"
     shutil.copytree(root / "frontend/apple", clean / "frontend/apple",
-                    ignore=shutil.ignore_patterns(".build", "DerivedData", "xcuserdata", ".swiftpm", "*.xcuserstate"))
+                    ignore=shutil.ignore_patterns(".qa", ".build", "DerivedData", "xcuserdata", ".swiftpm", "*.xcuserstate"))
     shutil.copytree(root / "contracts", clean / "contracts", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(root / "backend/resources/dictionaries/wordnet",
                     clean / "backend/resources/dictionaries/wordnet")

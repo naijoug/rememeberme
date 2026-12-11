@@ -149,34 +149,64 @@ struct NativeSettingsView: View {
     var account: AccountVocabularyModel? = nil
     var showsDone = true
     var updates: AnyView? = nil
+    var backToVocabulary: (() -> Void)? = nil
     @ObservedObject private var reminders = ReminderSettings.shared
     @Environment(\.dismiss) private var dismiss
     @AppStorage("rememberme.appearance") private var appearance = "system"
-    @State private var selectedTab = 0
-    var body: some View {
-        #if os(macOS)
-        VStack(spacing: 0) {
-            Picker("Settings section", selection: $selectedTab) {
-                Text("Account").tag(0)
-                Text("General").tag(1)
-                Text("Privacy").tag(2)
-                if updates != nil { Text("Updates").tag(3) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, 24)
-            .padding(.bottom, 16)
-            Divider()
-            settingsScroll {
-                switch selectedTab {
-                case 1: generalSettings
-                case 2: privacySettings
-                case 3: if let updates { updates }
-                default: accountSettings
-                }
+    private enum Section: String, CaseIterable {
+        case account = "Account", general = "General", privacy = "Privacy", updates = "Updates"
+        var symbol: String {
+            switch self {
+            case .account: "person.crop.circle"
+            case .general: "slider.horizontal.3"
+            case .privacy: "hand.raised"
+            case .updates: "arrow.down.circle"
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    @State private var selectedTab = Section.account
+    var body: some View {
+        #if os(macOS)
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Button { backToVocabulary?() } label: {
+                    Label("Back to vocabulary", systemImage: "chevron.backward")
+                }
+                .buttonStyle(.plain).padding(.bottom, 24)
+                .accessibilityIdentifier("back-to-vocabulary")
+                ForEach(Section.allCases.filter { $0 != .updates || updates != nil }, id: \.self) { section in
+                    Button { selectedTab = section } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: section.symbol).frame(width: 20)
+                            Text(section.rawValue)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 9)
+                        .contentShape(Rectangle())
+                        .background(selectedTab == section ? Color.primary.opacity(0.1) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selectedTab == section ? .isSelected : [])
+                }
+                Spacer()
+            }
+            .padding(16).frame(width: 190).background(.bar)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    Text(selectedTab.rawValue).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                    switch selectedTab {
+                    case .account: accountSettings
+                    case .general: generalSettings
+                    case .privacy: privacySettings
+                    case .updates: updates
+                    }
+                }
+                .frame(maxWidth: 600, alignment: .leading).padding(28)
+                .frame(maxWidth: .infinity)
+            }
+        }
         .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
         #else
         settingsScroll {

@@ -4,7 +4,7 @@ Reviewed against the current working-tree source on 2026-10-14. This is an inven
 
 ## Current application boundary
 
-Remember Me has a WXT browser extension using Vue 3/TypeScript and native macOS/iOS clients using SwiftUI. The extension selects words from webpages, looks up definitions/translations and stores encounters locally. Native targets provide local vocabulary, lookup/editing, backup/restore, review and sharing-draft code; platform/device acceptance and the full release remain in progress. The Node/SQLite package implements shared authentication, conditional sync and configured private translation (Magpie or legacy Hermes) and is deployed on Tencent Lighthouse. A real authenticated synthetic HTTP request through the backend and isolated Hermes has passed. GitHub app credentials are configured and login-start checks pass, while canonical public domain access is blocked pending Tencent filing; temporary word-only HTTPS lookup has passed actual installed-Chrome acceptance; exact installed extension callbacks/CORS pass on the host; completed public OAuth remains blocked. Native Settings has explicit ownership/account-selection/sync paths; real Swift/HTTP-to-local-Node/SQLite integration passes with separate synthetic device processes. Hosted/signed-device acceptance and the full website remain unfinished. Current host evidence is in [Tencent deployment](../backend/docs/tencent-deployment.md).
+Remember Me has a WXT browser extension using Vue 3/TypeScript and native macOS/iOS clients using SwiftUI. The extension selects words from webpages, looks up definitions/translations and stores encounters locally. Native targets provide local vocabulary, lookup/editing, backup/restore, review and sharing-draft code; platform/device acceptance and the full release remain in progress. The Node/SQLite package implements shared authentication, conditional sync and configured private translation (Magpie or legacy Hermes) and is deployed on Tencent Lighthouse. A real authenticated synthetic HTTP request through the backend and isolated Hermes has passed. The installed Chrome extension and Mac app have completed a hosted sync round trip. Signing in selects the account vocabulary and starts sync, with a separate preview for copying device words. Physical iPhone acceptance remains open. Current host evidence is in [Tencent deployment](../backend/docs/tencent-deployment.md).
 
 ```text
 rememberme/
@@ -137,12 +137,7 @@ and configured GitHub app credentials. The recorded runtime is
 `20261014-80bfe7fb0c9d`; subsequent GitHub configuration/check tools were installed
 without replacing that runtime. The later automatic-lookup release activation is documented in the current deployment record.
 
-Public access remains unaccepted: the last public checks failed, and the host
-record identifies Tencent filing as the blocker. The exact installed-extension
-callback/origin allowlist, completed hosted OAuth and Mac/browser cross-client
-sync remain pending. TLS renewal is manual; the recorded certificate expires
-2027-01-12 at 09:40:43 Asia/Shanghai. Historical pre-deployment checks do not
-override these later records, and local tests do not establish hosted readiness.
+The canonical public service responded to `/api/v1/health` on 2026-12-10 and allowed the public Chrome Store item origin on a sync preflight. The [installed-client verification](../backend/docs/verification/2026-10-26-sync-recheck.md) records the authenticated Mac/browser round trip using the local extension ID. The [Apple verification guide](../frontend/apple/docs/testing.md) covers repeating the wire checks with synthetic data. The deployment record documents manual TLS renewal and a certificate expiry of 2027-01-12 at 09:40:43 Asia/Shanghai.
 
 ## Independent dictionary generation
 

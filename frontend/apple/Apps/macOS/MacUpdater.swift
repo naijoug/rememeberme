@@ -11,12 +11,13 @@ import Sparkle
     @Published private(set) var lastCheck: Date?
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown"
     let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown"
-    let disabledForTesting: Bool
+    let updatesDisabled: Bool
     private let controller: SPUStandardUpdaterController?
 
     init() {
-        disabledForTesting = ProcessInfo.processInfo.arguments.contains("-rememberme-test-store")
-        guard !disabledForTesting else { controller = nil; return }
+        updatesDisabled = ProcessInfo.processInfo.arguments.contains("-rememberme-test-store")
+            || Bundle.main.bundleIdentifier == "com.rememberme.app.mac.local"
+        guard !updatesDisabled else { controller = nil; return }
         let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
         self.controller = controller
         let updater = controller.updater
@@ -55,8 +56,8 @@ struct MacUpdateSettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
             } label: { Text("Automatic updates") }
-            .disabled(model.disabledForTesting)
-            if model.disabledForTesting { Text("Updates are disabled for disposable UI tests.").font(.caption) }
+            .disabled(model.updatesDisabled)
+            if model.updatesDisabled { Text("Software updates are disabled in this session.").font(.caption) }
         }
     }
 }
