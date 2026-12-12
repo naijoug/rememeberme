@@ -13,7 +13,7 @@ vi.mock('~/services/theme', () => ({ watchTheme: (callback: (theme: { preference
   callback({ preference: 'system', resolved: 'light' });
   return stopTheme;
 } }));
-const sitePolicy = vi.hoisted(() => ({ callbacks: [] as Array<(value: { enabled: boolean; hostname: string | null }) => void>, stop: vi.fn() }));
+const sitePolicy = vi.hoisted(() => ({ callbacks: [] as Array<(value: { enabled: boolean; hostname: string | null; highlight?: boolean }) => void>, stop: vi.fn() }));
 vi.mock('~/services/site-settings', () => ({ watchSiteAccess: (callback: (value: { enabled: boolean; hostname: string | null }) => void) => {
   sitePolicy.callbacks.push(callback); callback({ enabled: true, hostname: 'example.test' }); return sitePolicy.stop;
 } }));
@@ -34,6 +34,12 @@ function savedFixture(word: string, count: number): WordEntry {
 function ui<T extends Element = HTMLElement>(selector: string): T | null {
   const host = document.querySelector('#vocab-counter-popup-root');
   return host ? shadows.get(host)?.querySelector<T>(selector) ?? null : null;
+}
+
+function dispatchMessage(message: object) {
+  for (const [listener] of vi.mocked(browser.runtime.onMessage.addListener).mock.calls) {
+    listener(message, {}, vi.fn());
+  }
 }
 
 function startSelection(word: string) {
@@ -297,8 +303,7 @@ describe('content selection flow (mock browser runtime)', () => {
     saveWord.mockResolvedValue(savedFixture('apple', 1));
     ui<HTMLButtonElement>('.record-button')!.click();
     await vi.advanceTimersByTimeAsync(20);
-    const onMessage = vi.mocked(browser.runtime.onMessage.addListener).mock.calls[0][0];
-    onMessage({ type: 'SHOW_NOTIFICATION', message: 'Fixture saved', notificationType: 'success' }, {} as any, vi.fn());
+    dispatchMessage({ type: 'SHOW_NOTIFICATION', message: 'Fixture saved', notificationType: 'success' });
     await vi.advanceTimersByTimeAsync(20);
     expect(ui('.vocab-counter-notification')).not.toBeNull();
     ctx.notifyInvalidated();
@@ -527,6 +532,32 @@ it('clears the delayed opening when settings disable the site', async () => {
   sitePolicy.callbacks[0]({ enabled: false, hostname: 'example.test' });
   await vi.advanceTimersByTimeAsync(400);
   expect(lookups).toHaveLength(0); expect(ui('.vocab-counter-popup')).toBeNull();
+});
+
+it('listens for changes only on opted-in sites and tears down the overlay with the content script', async () => {
+  const changed = () => dispatchMessage({ type: 'REVIEW_WORDS_CHANGED' });
+  const read = vi.fn().mockResolvedValue({ success: true, data: ['apple'] });
+  browser.runtime.sendMessage = read;
+  changed();
+  expect(read).not.toHaveBeenCalled();
+  const active = { hostname: 'example.test', enabled: true, highlight: true };
+  sitePolicy.callbacks[0](active);
+  await vi.advanceTimersByTimeAsync(20);
+  const host = document.documentElement.lastElementChild!;
+  expect(shadows.has(host)).toBe(true);
+  expect(read).toHaveBeenCalledExactlyOnceWith({ type: 'SITE_DUE_WORDS', hostname: 'example.test' });
+  changed();
+  expect(read).toHaveBeenCalledTimes(2);
+  sitePolicy.callbacks[0]({ ...active, enabled: false });
+  expect(host.isConnected).toBe(false);
+  changed();
+  expect(read).toHaveBeenCalledTimes(2);
+  sitePolicy.callbacks[0](active);
+  const replacement = document.documentElement.lastElementChild!;
+  ctx.notifyInvalidated();
+  expect(replacement.isConnected).toBe(false);
+  changed();
+  expect(read).toHaveBeenCalledTimes(3);
 });
 
 it('starts lookup at 120 ms and cancels a new selection before that deadline', async () => {

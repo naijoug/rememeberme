@@ -1,7 +1,15 @@
 import type { WordEntry } from '~/types';
-import type { PracticeWord } from '~/types/practice';
+import type { PracticeEntryVersion, PracticeWord } from '~/types/practice';
 import { isDefinition, isRememberMeTranslation } from './definition-utils';
 import { isEnglishWord } from './word-utils';
+
+export function practiceEntryVersion(entry: WordEntry): PracticeEntryVersion {
+  return [entry.createdAt, entry.updatedAt, entry.history.length];
+}
+
+export function canPracticeWord(word: string) {
+  return word.length <= 500 && isEnglishWord(word);
+}
 
 /** Structural view of the existing partition, not a second vocabulary schema. */
 export interface PracticeVocabulary {
@@ -27,7 +35,7 @@ export function practiceWords(state: PracticeVocabulary): { words: PracticeWord[
   let excluded = 0;
   for (const entry of state.entries) {
     if (entry.deleted) continue;
-    if (entry.base?.deleted || !isEnglishWord(entry.value.word) || entry.value.word.length > 500
+    if (entry.base?.deleted || !canPracticeWord(entry.value.word)
       || state.outbox.some(p => p.operation.entryId === entry.id && p.error)) { excluded++; continue; }
     const pending = state.outbox.filter(p => p.operation.entryId === entry.id && ['create', 'seed', 'edit', 'legacyMerge'].includes(p.operation.kind)).at(-1);
     const definition = pending?.operation.payload.definition ?? entry.base?.definition ?? entry.value.history.at(-1)?.definition;

@@ -48,7 +48,8 @@ function sameCard(a?: ReviewCard, b?: ReviewCard) {
     && a.examples.every((item, index) => {
       const other = b.examples[index];
       return item.masked === other.masked && item.sentence === other.sentence && item.url === other.url
-        && item.meaning === other.meaning && item.currentMeaning === other.currentMeaning;
+        && item.meaning === other.meaning && item.currentMeaning === other.currentMeaning
+        && item.chosenMeaning === other.chosenMeaning;
     });
 }
 
@@ -102,7 +103,10 @@ async function refresh() {
 
 onMounted(() => {
   stopWatching = watchReview(refresh);
-  void refresh();
+  if (location.hash === '#review') {
+    history.replaceState(null, '', location.pathname);
+    start(false);
+  } else void refresh();
 });
 onUnmounted(() => {
   generation++;
@@ -198,7 +202,7 @@ async function grade(result: ReviewGrade, event: MouseEvent) {
                 </div>
               </template>
               <div v-if="meaning" class="review-definition">
-                <p class="review-note">{{ !example?.meaning || example.currentMeaning ? '当前释义' : '保存时的词典释义' }}</p>
+                <p class="review-note">{{ example?.chosenMeaning ? '本句义项' : !example?.meaning || example.currentMeaning ? '当前释义' : '保存时的词典释义' }}</p>
                 <p>{{ meaning }}</p>
               </div>
               <p v-else class="review-note">暂无释义</p>

@@ -36,6 +36,17 @@ it('never replays an old owner request into another account', async () => {
   const next = new PracticeClient(transport, persistence); await next.recover();
   expect(transport).toHaveBeenCalledTimes(1); expect(next.pending).toBeNull();
 });
+it('does not replay a filtered replacement after switching away and back to the same owner', async () => {
+  const persistence = memory();
+  const first = new PracticeClient(async () => undefined, persistence);
+  await expect(first.command(view, { kind: 'start', mode: 'copy', replace: true,
+    entryIds: ['one'], entryVersions: [[1, 2, 3]] })).rejects.toThrow();
+  const transport = vi.fn(async () => ({ success: true as const, data: { ...view, scope: 'boot:2' } }));
+  const next = new PracticeClient(transport, persistence);
+  await next.recover();
+  expect(transport).toHaveBeenCalledTimes(1);
+  expect(next.pending).toBeNull();
+});
 it('freezes the action independently of caller mutations while the reply is unknown', async () => {
   const persistence = memory();
   let reject!: (error: Error) => void;

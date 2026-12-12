@@ -3,6 +3,8 @@ import { BackendError, backendClient, type BackendClient } from './backend-clien
 import { VocabularyDB } from './vocabulary-db';
 import { StorageService } from './storage';
 import { isDefinition } from './definition-utils';
+import { editStudy, type StudyCommand } from './study';
+import { isEnglishWord } from './word-utils';
 import { applyPractice, discardCorruptPractice, practiceKey, practiceView, readPractice, reconcileRecord } from './practice-store';
 import { parsePracticeMessage } from './practice-handler';
 import type { PracticeMessage, PracticeView } from '~/types/practice';
@@ -12,7 +14,7 @@ import { ACCOUNT_SYNC_ENABLED } from '~/config/backend';
 import type { Definition, WordEntry } from '~/types';
 import { MAX_BODY_BYTES, MAX_EVENTS, parseEntry, type WireEntry, type WireOperation, type WireEncounter, type OperationResult, type Json } from '../../../contracts/api-v1';
 
-interface Entry extends ReviewEntry { events: string[] }
+type Entry = ReviewEntry;
 interface Pending {
   operation: WireOperation; dependsOn?: string; observedVersion?: number; versionFloor?: number;
   body?: string; epoch?: string; error?: string; retryAt?: number;
@@ -266,11 +268,41 @@ export class CloudVocabulary {
     }
     if (values.length) this.add(state, operation);
   }
-  async getAllWords(): Promise<WordEntry[]> {
+  async dueWords(): Promise<string[]> {
+    return this.serialize(async () => {
+      const state = await this.state();
+      const account = this.owner !== 'anonymous';
+      if (account && (!state.enabled || state.snapshot || state.failure === 'SYNC_EPOCH_CHANGED')) return [];
+      const pending = new Set(state.outbox.map(item => item.operation.entryId));
+      const now = Date.now();
+      const words = new Set<string>();
+      for (const entry of state.entries) {
+        if (entry.deleted || entry.base?.deleted || pending.has(entry.id)) continue;
+        const schedule = account ? entry.base?.review : entry.localReview?.schedule;
+        const word = entry.value.word;
+        if (schedule && schedule.dueAtMs <= now && word.length <= 500 && isEnglishWord(word)) words.add(normalized(word));
+      }
+      return [...words];
+    });
+  }
+  async changeStudy(command: StudyCommand): Promise<void> {
+    await this.serialize(async () => {
+      const state = await this.state();
+      if (command.scope !== `${this.boot}:${this.generation}`) throw new Error('Reopen this word after changing vocabulary.');
+      editStudy(state.entries, command);
+      await this.persist(this.owner, state);
+    });
+  }
+  async getAllWords(includeStudy = false): Promise<WordEntry[]> {
     return this.serialize(async () => {
       const state = await this.state();
       return state.entries.filter(entry => !entry.deleted).map(entry => ({
         ...structuredClone(entry.value), id: entry.id,
+          owner: includeStudy ? this.owner : undefined,
+          study: includeStudy ? {
+            scope: `${this.boot}:${this.generation}`, events: entry.events, senses: entry.preferences?.senses ?? {},
+            linked: entry.preferences?.linked ?? [], pinned: entry.preferences?.pinned,
+          } : undefined,
           currentDefinition: state.outbox.filter(item => item.operation.entryId === entry.id
             && ['create', 'seed', 'edit', 'legacyMerge'].includes(item.operation.kind))
             .at(-1)?.operation.payload.definition ?? entry.base?.definition,
@@ -461,7 +493,11 @@ export class CloudVocabulary {
     const baseline = local.original && JSON.stringify(parser.parseImportedWords(local.original.json)) === currentJSON;
     const digest = baseline ? local.original!.digest : await sha(currentJSON);
     for (const source of sources) {
-      const entry = structuredClone(source); delete entry.base; state.entries.push(entry);
+      const entry = structuredClone(source);
+      delete entry.base;
+      delete entry.preferences;
+      delete entry.localReview;
+      state.entries.push(entry);
       this.add(state, { operationId: baseline ? 'seed:' + await sha(JSON.stringify(['legacy-seed-v1', digest, entry.value.word])) : crypto.randomUUID(),
         entryId: entry.id, kind: baseline ? 'seed' : 'create', payload: { word: entry.value.word, kind: 'word', count: entry.value.count,
           definition: json(entry.value.history.at(-1)?.definition ?? emptyDefinition(entry.value.word)), notes: '',

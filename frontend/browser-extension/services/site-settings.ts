@@ -1,8 +1,8 @@
 import { storage } from 'wxt/utils/storage';
 
 export const SITE_SETTINGS_KEY = 'local:siteSettings';
-export interface SiteSettings { schemaVersion: 1; disabledHosts: string[] }
-export interface SiteAccess { enabled: boolean; hostname: string | null; error?: string }
+export interface SiteSettings { schemaVersion: 1; disabledHosts: string[]; highlightHosts?: string[] }
+export interface SiteAccess { enabled: boolean; hostname: string | null; error?: string; highlight?: boolean }
 export interface SiteStatus { settings: SiteSettings | null; error?: string; hostname: string | null; tabId?: number; enabled: boolean }
 const invalid = () => new Error('Website settings could not be read. Restore website settings to resume lookups.');
 
@@ -24,7 +24,16 @@ export function parseSiteSettings(raw: unknown): SiteSettings {
   const value = raw as Record<string, unknown>;
   // v0 is the prototype schema; migrate in memory and persist only on an explicit edit.
   if (![0, 1].includes(value.schemaVersion as number) || !Array.isArray(value.disabledHosts) || value.disabledHosts.length > 500) throw invalid();
-  return { schemaVersion: 1, disabledHosts: [...new Set(value.disabledHosts.map(normalizeHostname))].sort() };
+  const disabledHosts = new Set(value.disabledHosts.map(normalizeHostname));
+  const settings: SiteSettings = { schemaVersion: 1, disabledHosts: [...disabledHosts].sort() };
+  // Only explicit, canonical v1 grants can authorize a vocabulary read.
+  if (value.schemaVersion === 1 && value.highlightHosts !== undefined) {
+    const hosts = value.highlightHosts;
+    if (!Array.isArray(hosts) || hosts.length > 500 || hosts.some(host => normalizeHostname(host) !== host)) throw invalid();
+    const allowed = [...new Set<string>(hosts)].filter(host => !disabledHosts.has(host)).sort();
+    if (allowed.length) settings.highlightHosts = allowed;
+  }
+  return settings;
 }
 
 export class SiteSettingsStore {
@@ -45,7 +54,18 @@ export class SiteSettingsStore {
       const current = parseSiteSettings(await this.persistence.read());
       const hosts = new Set(current.disabledHosts);
       if (enabled) hosts.delete(host); else hosts.add(host);
-      const next = parseSiteSettings({ schemaVersion: 1, disabledHosts: [...hosts] });
+      const next = parseSiteSettings({ ...current, disabledHosts: [...hosts] });
+      await this.persistence.write(next); return next;
+    });
+  }
+  setHighlight(hostname: string, enabled: boolean): Promise<SiteSettings> {
+    return this.serial(async () => {
+      const current = parseSiteSettings(await this.persistence.read());
+      if (normalizeHostname(hostname) !== hostname) throw invalid();
+      if (enabled && current.disabledHosts.includes(hostname)) throw new Error('Enable this website before highlighting words.');
+      const hosts = new Set(current.highlightHosts);
+      if (enabled) hosts.add(hostname); else hosts.delete(hostname);
+      const next = parseSiteSettings({ ...current, highlightHosts: [...hosts] });
       await this.persistence.write(next); return next;
     });
   }
@@ -60,7 +80,8 @@ export class SiteSettingsStore {
     try {
       const settings = await this.read();
       const readableFile = url?.startsWith('file:') === true;
-      return { hostname, enabled: hostname ? !settings.disabledHosts.includes(hostname) : readableFile };
+      const enabled = hostname ? !settings.disabledHosts.includes(hostname) : readableFile;
+      return { hostname, enabled, highlight: Boolean(enabled && hostname && settings.highlightHosts?.includes(hostname)) };
     } catch (error) { return { hostname, enabled: false, error: error instanceof Error ? error.message : 'Website settings unavailable.' }; }
   }
 }

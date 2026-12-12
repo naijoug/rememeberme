@@ -101,6 +101,7 @@ function getShortUrl(url: string): string {
       <TranslationText :translation="record.definition.translation" />
       <p>{{ record.definition.meanings[0]?.definitions[0]?.definition }}</p>
     </details>
+    <slot />
       </div>
     </details>
   </article>

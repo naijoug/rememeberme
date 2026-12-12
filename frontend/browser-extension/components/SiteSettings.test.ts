@@ -39,3 +39,25 @@ it('requires a separate confirmation before restoring unreadable rules', async (
   Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Restore')!.click();
   await vi.waitFor(() => expect(send).toHaveBeenCalledWith({ type: 'SITE_RESET' }));
 });
+
+it('offers a default-off highlight switch scoped to the active website and respects disabled sites', async () => {
+  let enabled = true;
+  let highlightHosts: string[] = [];
+  const send = vi.fn(async (message: { type: string; enabled?: boolean }) => {
+    if (message.type === 'SITE_STATUS') return { success: true, data: { hostname: 'example.test', tabId: 4, enabled,
+      settings: { schemaVersion: 1, disabledHosts: enabled ? [] : ['example.test'], highlightHosts } } };
+    if (message.type === 'SITE_SET_HIGHLIGHTS') highlightHosts = message.enabled ? ['example.test'] : [];
+    if (message.type === 'SITE_SET_CURRENT') enabled = false;
+    return { success: true };
+  });
+  await mount(send);
+  const control = root.querySelector<HTMLButtonElement>('[role="switch"]')!;
+  expect(control.getAttribute('aria-checked')).toBe('false');
+  control.click();
+  await vi.waitFor(() => expect(control.getAttribute('aria-checked')).toBe('true'));
+  expect(send).toHaveBeenCalledWith({ type: 'SITE_SET_HIGHLIGHTS', hostname: 'example.test', tabId: 4, enabled: true });
+  control.click();
+  await vi.waitFor(() => expect(control.getAttribute('aria-checked')).toBe('false'));
+  root.querySelector<HTMLButtonElement>('button')!.click();
+  await vi.waitFor(() => expect(control.disabled).toBe(true));
+});

@@ -1,13 +1,10 @@
-import type { WordEntry } from '~/types';
+import type { StudyEntry } from './study';
 import type { ReviewGrade, ReviewView } from '~/types/review';
 import { id, nextVersion, nextReview, review, type WireEntry, type WireReview } from '../../../contracts/api-v1';
 import { isDefinition } from './definition-utils';
 import { reviewContent } from './review-examples';
 
-export interface ReviewEntry {
-  id: string;
-  value: WordEntry;
-  deleted: boolean;
+export interface ReviewEntry extends StudyEntry {
   base?: WireEntry;
   localReview?: { version: number; schedule: WireReview };
 }
@@ -70,10 +67,11 @@ export function reviewQueue(entries: ReviewEntry[], scope: string, now: number, 
   if (entry) {
     const currentDefinition = entry.base?.definition;
     const version = account ? entry.base!.reviewVersion : entry.localReview?.version ?? 0;
-    const content = reviewContent({ ...entry.value, currentDefinition: isDefinition(currentDefinition) ? currentDefinition : undefined });
+    const study = entry.preferences && { ...entry.preferences, events: entry.events, scope };
+    const content = reviewContent({ ...entry.value, study, currentDefinition: isDefinition(currentDefinition) ? currentDefinition : undefined });
     // Use another saved sentence on the next review, stable across refreshes.
     const examples = content.examples;
-    if (examples.length > 1) examples.push(...examples.splice(0, version % examples.length));
+    if (!study?.pinned && examples.length > 1) examples.push(...examples.splice(0, version % examples.length));
     view.card = { entryId: entry.id, version, isNew: !firstDue, ...content };
   }
   return view;

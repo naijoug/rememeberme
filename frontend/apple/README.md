@@ -60,9 +60,15 @@ Private recovery plans live beside the store under `vocabulary.sqlite-import-pla
 
 Backups retain potentially sensitive contexts/URLs, but omit credentials, sessions, pending requests and sync checkpoints. Count reset retains history. Text is rendered literally; only HTTP(S) history links are navigable. Deletion asks for confirmation.
 
-WordNet resources are packaged from the same checked-in source directory as the extension, with metadata and licenses. English local misses use Free Dictionary API and uncached Chinese lookup uses MyMemory; only the lookup word is sent. Opening saved words does not make requests or change definitions; lookup/refresh results stay in the editor until explicit Save. See [behavior](docs/behavior.md) for the exact boundaries.
+Apple apps package WordNet from `backend/resources/dictionaries/wordnet`, including metadata and licenses. English local misses use Free Dictionary API. Connected Chinese lookup uses the backend translator and disconnected Chinese lookup uses MyMemory; only the lookup word is sent. Opening saved words does not make requests or change definitions; lookup/refresh results stay in the editor until explicit Save. See [behavior](docs/behavior.md) for the exact boundaries.
 
 See [source privacy and local acceptance](docs/verification/2026-10-09-source-privacy.md), [staging/device setup](docs/staging-device-acceptance.md), [testing](docs/testing.md), [shared contracts](../../contracts/README.md) and the [implementation plan](../../docs/apple-clients-implementation-plan.md).
+
+## Add a word from a screenshot on Mac
+
+Bring the text you want to read into view behind RememberMe, then choose **Options → Add from screenshot…** (Command-Shift-K). Allow screen recording if prompted. RememberMe hides its windows while you drag across a sentence in the system selector. Press Esc to cancel. If permission is denied, enable RememberMe under **System Settings → Privacy & Security → Screen & System Audio Recording** and reopen the app if required.
+
+Vision recognizes English on this Mac. Correct the original sentence, choose or type one word in it, then select **Confirm word and sentence**. You can now look up the word, add a meaning manually or save it without a definition. Only **Save** adds it to your current vocabulary. Lookup can send the word online and account vocabulary can sync as usual. The screenshot is temporary. The sentence stays in the local capture source and complete backups. See [behavior](docs/behavior.md#macos-screenshot-capture) for the privacy boundaries.
 
 ## iOS sharing setup
 

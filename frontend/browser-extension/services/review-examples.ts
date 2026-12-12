@@ -5,7 +5,7 @@ import { hidePracticeAnswers } from './practice-source';
 
 const MAX_SENTENCE = 1000;
 
-function meaningText(definition?: Definition): string {
+export function meaningText(definition?: Definition): string {
   if (!isDefinition(definition)) return '';
   if (definition.translation) return definition.translation.text.trim();
   for (const meaning of definition.meanings) {
@@ -46,13 +46,21 @@ function excerpt(context: string, word: string): string {
 
 export function reviewContent(entry: WordEntry): Pick<ReviewCard, 'word' | 'meaning' | 'examples'> {
   const word = entry.word.trim();
-  const history = entry.history.slice(-20).reverse();
-  const meaning = meaningText(entry.currentDefinition) || meaningText(history[0]?.definition);
+  const meaning = meaningText(entry.currentDefinition) || meaningText(entry.history.at(-1)?.definition);
+  const indices = entry.history.slice(-20).map((_, i) => entry.history.length - 1 - i);
+  const pin = entry.study?.pinned;
+  if (pin) {
+    const index = entry.study!.events.indexOf(pin);
+    if (index >= 0) indices.unshift(index);
+  }
   const examples: ReviewCard['examples'] = [];
   const seen = new Set<string>();
   if (!word || word.length > 500) return { word, meaning, examples };
 
-  for (const record of history) {
+  for (const index of indices) {
+    const record = entry.history[index];
+    const event = entry.study?.events[index];
+    const chosen = event && entry.study && Object.hasOwn(entry.study.senses, event) ? entry.study.senses[event] : undefined;
     const sentence = excerpt(record.context.trim(), word);
     if (!sentence) continue;
     const key = sentence.replace(/\s+/g, ' ').toLowerCase();
@@ -60,10 +68,11 @@ export function reviewContent(entry: WordEntry): Pick<ReviewCard, 'word' | 'mean
     const masked = hidePracticeAnswers(sentence, [word]);
     if (masked === sentence || !/[\p{L}\p{N}]/u.test(masked)) continue;
     seen.add(key);
-    const saved = meaningText(record.definition);
+    const saved = chosen || meaningText(record.definition);
     examples.push({
       sentence, masked, url: sourceUrl(record.url),
       meaning: saved || meaning, currentMeaning: !saved && !!meaning,
+      ...(chosen ? { chosenMeaning: true } : {}),
     });
   }
   return { word, meaning, examples };

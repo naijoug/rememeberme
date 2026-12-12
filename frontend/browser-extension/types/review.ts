@@ -6,6 +6,7 @@ export interface ReviewExample {
   meaning: string;
   url?: string;
   currentMeaning: boolean;
+  chosenMeaning?: boolean;
 }
 
 export interface ReviewCard {

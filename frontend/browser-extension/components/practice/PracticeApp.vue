@@ -8,7 +8,9 @@ import TypingInput from './TypingInput.vue';
 import PracticePronunciation from './PracticePronunciation.vue';
 import PracticeMeaning from './PracticeMeaning.vue';
 
+const props = defineProps<{ requestedSession?: string | null }>();
 const client = new PracticeClient();
+const handoffFailed = ref(false);
 const view = ref<PracticeView>();
 const busy = ref(false), error = ref(''), paused = ref(true), answer = ref(''), assisted = ref(false), composing = ref(false);
 const themeSaving = ref(false), themeError = ref('');
@@ -53,8 +55,23 @@ function take(next: PracticeView) {
 }
 async function load(recover = false) {
   if (busy.value) return;
-  const id = ++generation; busy.value = true; error.value = '';
-  try { const next = recover ? await client.recover() : await client.get(); if (!disposed && id === generation) take(next); }
+  const id = ++generation, pauseAtStart = pauseGeneration; busy.value = true; error.value = '';
+  try {
+    const next = recover ? await client.recover() : await client.get();
+    if (disposed || id !== generation) return;
+    const handoff = !view.value && props.requestedSession != null;
+    // A different tab may have replaced the session or changed accounts in transit.
+    if (handoff && (next.session?.id !== props.requestedSession || !next.session?.filteredIds?.length)) {
+      handoffFailed.value = true;
+      return;
+    }
+    const mayStart = handoff && pauseAtStart === pauseGeneration && !client.pending && !settings.value;
+    take(next);
+    if (mayStart && current.value && !current.value.started && !document.hidden && document.hasFocus()) {
+      busy.value = false;
+      await continueSession();
+    }
+  }
   catch (cause) { if (!disposed && id === generation) { pause(); error.value = cause instanceof Error ? cause.message : 'Practice is unavailable.'; } }
   finally { if (id === generation) busy.value = false; }
 }
@@ -84,8 +101,8 @@ async function continueSession() {
   if (current.value?.started && startedLocally === current.value.turnId) { activate(); await focus(); }
   else await run({ kind: 'resume', sessionId: session.value.id }, true);
 }
-async function start(entryIds?: string[], chosenMode = mode.value) {
-  await run({ kind: 'start', mode: chosenMode, replace: true, ...(entryIds ? { entryIds } : {}) }, true);
+async function start(entryIds?: string[], chosenMode = mode.value, replace = false) {
+  await run({ kind: 'start', mode: chosenMode, replace, ...(entryIds ? { entryIds } : {}) }, true);
 }
 async function ask(kind: 'start' | 'clear', chosenMode = mode.value) {
   settings.value = false; nextMode.value = chosenMode;
@@ -100,7 +117,8 @@ function selectMode(next: PracticeMode) {
 async function confirmAction() {
   const kind = confirm.value, chosen = nextMode.value; confirm.value = null;
   if (!kind) return;
-  if (kind === 'start') await start(undefined, chosen); else await run({ kind: 'clear' });
+  if (kind === 'start') await start(chosen !== session.value?.mode ? session.value?.filteredIds?.slice() : undefined, chosen, true);
+  else await run({ kind: 'clear' });
 }
 function trapDialog(event: KeyboardEvent) {
   const buttons = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('button')];
@@ -118,7 +136,7 @@ function changed(message: unknown) {
   if (!message || typeof message !== 'object' || !('type' in message) || message.type !== 'PRACTICE_CHANGED') return;
   clearTimeout(notification);
   notification = setTimeout(async () => {
-    if (disposed) return;
+    if (disposed || handoffFailed.value || (props.requestedSession != null && !view.value)) return;
     if (busy.value) { changed(message); return; }
     const id = ++generation;
     try { const next = await client.get(); if (!disposed && !busy.value && id === generation) take(next); }
@@ -162,7 +180,10 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <main class="practice-page rm-theme" :data-theme="theme" :aria-busy="busy">
+  <main v-if="handoffFailed" class="practice-page rm-theme" :data-theme="theme">
+    <p class="practice-error" role="alert">词库或练习已变更，请返回词库重新筛选。</p>
+  </main>
+  <main v-else class="practice-page rm-theme" :data-theme="theme" :aria-busy="busy">
     <header class="practice-header">
       <div class="practice-brand"><img src="/icon/48.png" alt="" width="28" height="28" /><span>Remember Me</span><span class="practice-section-name">/ &nbsp;dictation</span></div>
       <nav class="practice-toolbar" aria-label="听写控制">
