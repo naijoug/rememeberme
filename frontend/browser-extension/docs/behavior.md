@@ -18,6 +18,9 @@ Reveal each answer, then choose **还没想起** or **想起来了**. The summar
 
 - Expand a saved record to choose a meaning from that snapshot or pin a usable example. Choose **默认释义** or **取消首选例句** to undo. Confirm suggested related forms to compare their histories. Unlinking preserves both words. Counts and review schedules remain separate.
 - **筛选练习** samples up to ten eligible words from the current results. Filter by hostname or by encounters saved on the device's current calendar day. An unfinished round requires confirmation before replacement.
+- **只练这篇** appears inside a saved record with a usable HTTP(S) address in the vocabulary popup. It considers all words in the active vocabulary, including those outside the current search or category. Repeated saves count once per entry. Resetting the count retains eligibility. Start with up to ten distinct words in either mode. Confirm before replacing an unfinished round. Use **再练本组** or Enter after completion to repeat the same remaining group.
+- Article matching uses the browser-normalized URL and keeps the scheme, port, path, query and original fragment. Remember Me removes only its own trailing video replay marker for matching. Two different links to the same article may therefore form separate groups. Addresses with embedded credentials are excluded.
+- The word you opened uses that exact record if sampled. Other words use their last matching record in history order. Each uses its chosen sense or saved definition. A missing meaning stays empty. Switching modes preserves the selected records. Choose **开始新一轮** in practice settings to return to the full vocabulary.
 - **导出 Anki** starts with all current results selected. Use **上一张** and **下一张** to check the selected cards before downloading. For a sentence or hostname match, **命中记录** identifies the same record shown by search. Its chosen sense or historical meaning, sentence and source stay together even if another example is pinned. Missing fields remain empty. Spelling matches and unfiltered words use the regular preferred example. Import the tab-separated file as plain text with Front and Back fields. Sentences and URLs each require opting in and may reveal private reading material. JSON backup is separate.
 - In Settings, **Highlight due words** applies only to the current hostname. The top-level page marks up to 100 distinct due words, once each, skipping editable and code areas. Disabling the site also revokes its highlight setting.
 - **每日提醒** is off by default. Enabling requests notification permission. At the selected device time the browser checks the active vocabulary and can show its due count once per local day. Click to open review. Dismissing leaves grades and future reminders alone. Other browsers and Apple devices schedule independently.
@@ -44,7 +47,7 @@ Reveal each answer, then choose **还没想起** or **想起来了**. The summar
   without Enter/Check/Next. Backspace remains available. Only ASCII case and outer
   whitespace are folded; internal punctuation must match. IME Enter keeps native
   composition behavior and cannot complete a word before composition ends.
-- Both modes display a short saved meaning and may supplement missing Chinese with
+- Outside article practice, both modes display a short saved meaning and may supplement missing Chinese with
   an existing local translation-cache entry. Reads are bounded and never trigger
   provider requests. Dictation also accepts words without saved meanings because
   its prompt is speech. Examples, notes and source URLs are omitted.

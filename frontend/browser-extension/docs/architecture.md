@@ -16,6 +16,12 @@ The top-level popup receives owner and study metadata with `GET_WORDS`. `STUDY_E
 
 `review-reminder.ts` uses an alarm, an optional notifications permission and local time and last-delivery settings. The browser notification contains the count only. Scheduling is local to the browser profile and does not claim an Apple reminder device.
 
+### Single-article practice
+
+`WordDetail.vue` provides a popup-only action through a `WordHistory.vue` slot. The selection popup on webpages does not get this action or the full word list. `practice-selection.ts` compares complete HTTP(S) URLs locally, removing the replay suffix recognized in `video-cues.ts`. The start command adds only the clicked entry and encounter IDs to the versioned selection. It carries no page URL or sentence.
+
+`practice-store.ts` resolves the source again inside the current owner's transaction and rejects stale or mixed article selections before replacing a round. Each article question retains an optional encounter ID in the existing local practice record. Resume, mode switches, repeating the group and retrying difficult words can project the same historical senses through `practice-source.ts`. Old rounds remain readable. The practice tab receives a session ID in the fragment, consumes it and clears the fragment. No article identifier goes into the page address, the sync outbox or the vocabulary backup.
+
 ## Local word dictation (source update, 2026-11-08)
 
 `entrypoints/practice/main.ts` mounts `components/practice/PracticeApp.vue` as
@@ -78,8 +84,9 @@ scope, activation, revision and write-recovery boundaries.
 `PracticePronunciation` reads cached IPA and uses a local US voice, including
 one automatic playback per active turn/resume once voices become available. It
 cancels on pause/word change/unmount, fences callbacks, and bounds stalls at 8s.
-`PracticeMeaning` may read the separate local translation cache in either mode;
-it never calls a provider, explanation route or vocabulary writer. Its 2s
+`PracticeMeaning` skips the translation cache for article questions to preserve the recorded sense.
+Other rounds may read that local cache in either mode. The component never calls
+a provider, explanation route or vocabulary writer. Its 2s
 nonblocking budget leaves ordinary lookup's 150ms budget unchanged.
 See [dictation verification](verification/2026-11-08-dictation-redesign.md).
 

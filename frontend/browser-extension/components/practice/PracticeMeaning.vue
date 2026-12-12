@@ -6,7 +6,7 @@ const props = defineProps<{ word?: string; meaning: string; source: string; obsc
 const cached = ref(''), cachedSource = ref('');
 watch(() => [props.word, props.meaning, props.source], async (_, _old, cleanup) => {
   let cancelled = false; cleanup(() => { cancelled = true; }); cached.value = ''; cachedSource.value = '';
-  if (!props.word || ['magpie', 'hermes', 'mymemory', 'rememberme-dict'].includes(props.source)) return;
+  if (!props.word || ['article', 'magpie', 'hermes', 'mymemory', 'rememberme-dict'].includes(props.source)) return;
   let entry = await readCachedWord(props.word.toLowerCase());
   // One more bounded local read can pick up a just-finished legacy migration.
   if (!entry.translation && !cancelled) entry = await readCachedWord(props.word.toLowerCase());

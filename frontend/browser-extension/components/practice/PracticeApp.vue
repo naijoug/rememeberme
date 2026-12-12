@@ -104,6 +104,9 @@ async function continueSession() {
 async function start(entryIds?: string[], chosenMode = mode.value, replace = false) {
   await run({ kind: 'start', mode: chosenMode, replace, ...(entryIds ? { entryIds } : {}) }, true);
 }
+function repeatRound() {
+  return start(session.value?.article ? session.value.filteredIds?.slice() : undefined);
+}
 async function ask(kind: 'start' | 'clear', chosenMode = mode.value) {
   settings.value = false; nextMode.value = chosenMode;
   if (kind === 'start' && !session.value?.current) { await start(undefined, chosenMode); return; }
@@ -152,7 +155,7 @@ function keydown(event: KeyboardEvent) {
   const control = event.target instanceof Element ? event.target.closest('input,textarea,select,button,[contenteditable=true]') : null;
   if (control || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === 'Enter' && !active.value && !view.value?.blocked) {
-    event.preventDefault(); if (current.value) void continueSession(); else if (view.value?.available[mode.value]) void start();
+    event.preventDefault(); if (current.value) void continueSession(); else if (view.value?.available[mode.value]) void repeatRound();
   } else if (active.value && event.key.length === 1) {
     event.preventDefault(); input.value?.focus(); input.value?.insert(event.key);
   }
@@ -203,7 +206,7 @@ onUnmounted(() => {
     </header>
     <p v-if="themeError" class="practice-theme-error" role="alert">{{ themeError }}</p>
     <div class="practice-context">
-      <span>{{ view?.owner === 'anonymous' ? '我的单词' : view?.label || '正在加载单词…' }} <span class="context-divider">/</span> {{ totalWords }} 个词</span>
+      <span>{{ session?.article ? '只练这篇' : view?.owner === 'anonymous' ? '我的单词' : view?.label || '正在加载单词…' }} <span class="context-divider">/</span> {{ totalWords }} 个词</span>
       <span>{{ String(wordNumber).padStart(2, '0') }} / {{ String(totalWords).padStart(2, '0') }}<small v-if="current?.round"> · 重练 {{ current.round }}/2</small></span>
     </div>
     <div class="practice-progress" role="progressbar" aria-label="本轮进度" :aria-valuenow="summary?.answered ?? 0" :aria-valuemin="0" :aria-valuemax="totalWords || 1"><span v-for="n in totalWords" :key="n" :class="{ 'is-done': n <= (summary?.answered ?? 0) }"></span></div>
@@ -235,7 +238,7 @@ onUnmounted(() => {
           <p class="practice-result-details">用时 {{ clock }} · 重练 {{ summary?.retryCorrect }} / {{ summary?.retries }} · 提示 {{ summary?.hinted }} · 辅助 {{ summary?.assisted }} · 中断 {{ summary?.interrupted }} · 跳过 {{ summary?.skipped }}</p>
           <p v-if="summary?.needsWork.length" class="practice-result-details">还需要巩固的单词</p>
           <ul v-if="summary?.needsWork.length" class="practice-difficult-words" aria-label="需要巩固的单词"><li v-for="word in summary.needsWork" :key="word.id">{{ word.word }}</li></ul>
-          <div class="practice-end-actions"><button class="practice-button" :disabled="busy" @click="start()">再练一轮</button><button v-if="summary?.needsWork.length" class="practice-button secondary" :disabled="busy" @click="start(summary!.needsWork.map(w => w.id))">巩固易错词</button></div>
+          <div class="practice-end-actions"><button class="practice-button" :disabled="busy" @click="repeatRound">{{ session.article ? '再练本组' : '再练一轮' }}</button><button v-if="summary?.needsWork.length" class="practice-button secondary" :disabled="busy" @click="start(summary!.needsWork.map(w => w.id))">巩固易错词</button></div>
         </template>
         <template v-else-if="view?.available[mode]"><p class="practice-empty-note">{{ mode === 'copy' ? '听发音，照着单词输入。' : '听发音，在模糊字母上输入你的答案。' }}</p><button class="continue-typing start-typing" :disabled="busy" aria-label="开始新一轮" @click="start()"><kbd>Enter</kbd> 开始练习</button></template>
         <p v-else-if="view" class="practice-empty-note">阅读时保存单词，再来这里练习。</p>
