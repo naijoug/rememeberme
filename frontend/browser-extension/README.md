@@ -3,7 +3,8 @@
 ## Review and practice (current source)
 
 - Open **今日复习** to review due words, or **原句填空** to recall a word from a saved sentence. Reveal the answer and grade it to update the schedule. In Settings, enable **每日提醒** to receive a daily due count on this browser. Notifications require permission.
-- Search by word, sentence or source hostname. Use **筛选练习** to practice the results, today's saves or words from one site. **导出 Anki** previews a text export that omits sentences and URLs unless you select them.
+- At the end of a review, **再练** lets you try the words you graded **忘了** or **模糊** once more. You can see how many you recalled without changing their schedules.
+- Search by word, sentence or source hostname. Use **筛选练习** to practice the results, today's saves or words from one site. **导出 Anki** lets you preview each selected card. For a sentence or site hit it uses that specific record. Sentences and URLs stay out of the file unless you select them.
 - In word details, choose **本句义项** or **设为首选例句** to customize the review card. Confirm a related form to compare the two histories. These choices stay in the current local vocabulary. They leave the original definitions, counts and JSON backup format intact.
 - Enable **Highlight due words** per site to mark the first occurrence of due words. **字幕取词** reads nearby captions from enabled HTML video text tracks on the current top-level page. Save a word, then open its history link to seek back on supported players. The saved sentence and URL can contain private information.
 

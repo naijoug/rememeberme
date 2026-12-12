@@ -195,7 +195,7 @@ async function importFile(event: Event) {
           </div>
         </div>
         <slot v-if="!loading" name="review" />
-        <slot v-if="!loading" name="tools" :results="displayedWords" />
+        <slot v-if="!loading" name="tools" :results="displayedWords" :matches="results.matches" />
         <WordList v-if="displayedWords.length" :words="displayedWords" :matches="results.matches" :initial-scroll-top="listScrollTop" @scroll-position="listScrollTop = $event" @select="openWord" />
         <div v-else class="empty"><h2>No matching words</h2><p>Try another word, sentence or domain.</p><button class="rm-button rm-secondary" @click="query = ''; category = ''">Clear filters</button></div>
       </template>
@@ -204,7 +204,7 @@ async function importFile(event: Event) {
         <h2>Your words start here</h2>
         <p>No words saved yet. Select an English word on a webpage, then click the bookmark counter to record it here.</p>
         <button class="rm-button rm-secondary" @click="triggerImport">Import a backup</button>
-        <slot name="tools" :results="[]" />
+        <slot name="tools" :results="[]" :matches="results.matches" />
       </div>
     </main>
     <ConfirmDelete v-if="confirmWord" :word="confirmWord" :busy="busy" @cancel="confirmWord = null" @confirm="emit('delete', selectedEntry?.id ?? confirmWord); confirmWord = null" />
