@@ -1,5 +1,19 @@
 # Extension architecture and data boundaries
 
+## Daily review (2026-12-12)
+
+The top-level popup sends `REVIEW_GET` and `REVIEW_ANSWER`. The background orders the active partition by due time and then new-word creation time. It projects one card with bounded sentence excerpts. The popup supplies its scope, entry ID, review version and grade. The background verifies the current queue head in the same IndexedDB transaction as the grade. The shared practice invalidation also refreshes open review cards.
+
+Device schedules live alongside the entry, outside the exported word value. Account reviews use the server's daily admissions plus unique pending first grades and enqueue a versioned `review-v1` event. Pending entries wait for sync. Definitive stale-grade and daily-limit rejections remove that grade, adjust dependent version estimates and pull the latest account state. Transport failures retain the same frozen request. Review events contain no sentence or source URL.
+
+## Study preferences, page access and reminders
+
+The top-level popup receives owner and study metadata with `GET_WORDS`. `STUDY_EDIT` checks the active scope before changing local preferences on the entry. Sense and example choices use encounter IDs, and confirmed form links use entry IDs. These preferences stay outside the JSON word value, sync payloads and copies into an account. Review and Anki share the same example selection. Filtered practice passes sampled IDs and entry versions to the existing owner-scoped practice transaction.
+
+`SITE_DUE_WORDS` checks the top frame, tab, hostname and opt-in before and after reading due spellings. The isolated content script marks matches using an overlay in a closed shadow root. It does not rewrite article text. Highlighting can reveal study interests to anyone seeing the screen. `VIDEO_CUES` reads nearby captions on demand. `VIDEO_SAVE` checks the active tab and site policy on both sides of lookup and uses the captured owner's writer.
+
+`review-reminder.ts` uses an alarm, an optional notifications permission and local time and last-delivery settings. The browser notification contains the count only. Scheduling is local to the browser profile and does not claim an Apple reminder device.
+
 ## Local word dictation (source update, 2026-11-08)
 
 `entrypoints/practice/main.ts` mounts `components/practice/PracticeApp.vue` as
@@ -31,8 +45,10 @@ practice API. Vocabulary commits discard invalid optional practice state and adv
 any readable revision instead of aborting unrelated vocabulary writes.
 
 The tab retains one unknown-outcome request in sessionStorage until acknowledgment
-or explicit recovery. Recovery keeps owner/ID/revision/body and rebinds the backend
-boot scope. It never replays into another owner. Receipts contain no submitted
+or explicit recovery. Recovery normally keeps owner/ID/revision/body and rebinds the backend
+boot scope. A filtered start with entry versions is an exception. If the scope has
+changed, the client clears the pending command and reads the durable round without
+replaying the selection. Recovery never replays into another owner. Receipts contain no submitted
 spelling. Commands clone action payloads before retaining/sending them, so caller
 mutations cannot alter the frozen recovery body. A damaged repair view cancels an
 unreplayable pending request before the user confirms repair. Completed rounds release
@@ -153,7 +169,7 @@ If vocabulary initialization fails, the caller receives the error. The next voca
 
 Content and popup vocabulary operations use the storage client, never direct vocabulary storage writes. The background dispatches vocabulary requests to its storage service, which is also used by the context-menu handler. A successful write response is sent only after persistence completes. Messaging failures are surfaced to the caller without retrying or falling back to local writes. A structurally valid definition can have empty `phonetics` and `meanings`; the page counter sends this empty snapshot while lookup is pending or failed. Successful provider lookup is not a prerequisite for that page save. Import validation remains in the storage service.
 
-Background-to-content messages are `EXTRACT_CONTEXT` (returns the current context) and `SHOW_NOTIFICATION` (renders a page notification). These require a reachable content script. They are separate from the dictionary request contract.
+The background sends `EXTRACT_CONTEXT` for the current context, `SHOW_NOTIFICATION` for page feedback and `REVIEW_WORDS_CHANGED` to refresh opt-in highlights. The popup sends `VIDEO_CUES` to the top frame on demand. These require a reachable content script. They are separate from the dictionary request contract.
 
 Context-menu requests capture a queued writer for the selected partition/generation before page/provider I/O, address the clicked `frameId` and capture context before waiting for the dictionary. The eventual save checks that scope inside the vocabulary queue. Switching away and back, changing account connection or publishing recovery invalidates the writer; the old request reports an error without saving into either partition. Pausing sync alone does not change the target. The local feedback build can reinject its existing content script once into that frame if connection fails, using its existing development permissions. Browser-internal pages are rejected before lookup/injection. Page notifications can fall back to the existing toolbar action/browserAction badge and title; no new manifest permissions are needed, and a notification failure does not cause a storage retry.
 
@@ -163,7 +179,7 @@ Context-menu requests capture a queued writer for the selected partition/generat
 | --- | --- | --- |
 | IndexedDB `rememberme-vocabulary-v2` / `partitions` | Background `cloud-vocabulary.ts` | Anonymous/account entries, durable outbox/checkpoints, private recovery copies |
 | `local:words` | Retained old extension snapshot | Not overwritten during migration; selected vocabulary exports stay a plain array |
-| `local:backendConnection` | Background `backend-client.ts` | Origin-scoped device access/refresh credentials; excluded from exports |
+| Extension-origin session IndexedDB | Background `backend-client.ts`, migrated from `local:backendConnection` | Origin-scoped device access/refresh credentials; excluded from exports |
 | IndexedDB `rememberme-lookup-cache-v1` | Background `lookup-cache.ts` | At most 5,000 words / 20 MiB serialized payloads; per-field age/version; old translation DB read-only; excluded from export |
 | `local:translationCache` | Retained translation-cache migration source | Current public-v3/plain anonymous entries imported once; retained unchanged for rollback |
 | `local:appearance` | Shared `theme.ts`, written by popup | System / Light / Dark preference, excluded from export |
@@ -174,7 +190,7 @@ The page reads only its selected word through `GET_WORD`. The counter locks sync
 
 The host page cannot traverse the closed shadow root through `host.shadowRoot`, which matters now that prior encounter sentences and URLs may be rendered there. The extension keeps its shadow reference privately. Test code captures roots in a disposable fixture; no debug reference is exposed to webpages. This is a DOM encapsulation measure, not a claim of protection from browser developer tools or other privileged extensions.
 
-- IndexedDB `partitions` contains each anonymous/account aggregate and durable queue. WXT local storage retains the original `local:words` array and separate credentials/cache/theme; the current aggregate has no per-word index.
+- IndexedDB `partitions` contains each anonymous/account aggregate and durable queue. WXT local storage retains the original `local:words` array and separate cache/theme settings; the current aggregate has no per-word index.
 - Words are trimmed and lowercased for saving/importing. Each entry contains its independent count, history, creation time and update time. Timestamps are milliseconds since the Unix epoch.
 - Saving increments count and appends history. Reset retains history. Preserve both fields independently when changing data formats.
 - Export is a plain JSON array with no version envelope. Existing backups must continue to import unless a requested migration defines compatibility and recovery.
@@ -201,7 +217,7 @@ The main popup renders vocabulary directly. Current source sets `ACCOUNT_SYNC_EN
 
 Source URLs and contexts may contain sensitive information and are included in backups. History rendering must preserve text without interpreting it as HTML. Navigable source links are restricted to HTTP(S), with `noopener noreferrer` for new tabs.
 
-Current Chrome source permissions are `storage`, `contextMenus`, `identity`, `alarms`, and `<all_urls>` host access. Identity supports GitHub browser callbacks; alarms schedule sync for signed-in accounts with sync enabled. Previously accepted packages omitted identity/alarms. Static content scripts support selection across readable pages; host access also allows internal HTTPS lookup requests. The unused `activeTab` grant was removed for 0.1.0: release code does not dynamically inject scripts or read protected tab metadata. Selection is enabled broadly on pages that permit injection. Permission changes need browser validation; an all-URLs declaration does not enable browser-internal pages. See [release materials](release/README.md) for permission justifications and remaining browser checks.
+Current Chrome source permissions are `storage`, `contextMenus`, `identity`, `alarms`, and `<all_urls>` host access. Identity supports GitHub browser callbacks. Alarms schedule sync and local review reminders. The optional `notifications` permission is requested when enabling reminders. Previously accepted packages omitted identity/alarms. Static content scripts support selection across readable pages; host access also allows internal HTTPS lookup requests. Release builds use static injection. Existing host permissions allow reading tab URLs to check site policy, route highlight refreshes and verify the selected video page without an `activeTab` grant. Selection is enabled broadly on pages that permit injection. Permission changes need browser validation; an all-URLs declaration does not enable browser-internal pages. See [release materials](release/README.md) for permission justifications and remaining browser checks.
 
 ## Pronunciation runtime
 
@@ -230,7 +246,7 @@ remote version or an additive acknowledgment containing unseen edits.
 
 Contexts/URLs are retained locally and omitted from outgoing operations regardless
 of another device's consent. Cloud source removal preserves these private copies.
-A server epoch change or permanent operation conflict pauses sending. Confirmed
+A server epoch change or unresolved permanent operation conflict pauses sending. Confirmed
 Archive changes and use cloud vocabulary saves the full old partition/queue and
 the fresh checkpoint in one transaction, downloads cloud state and stays paused.
 Recovery JSON exports contain vocabulary only; old requests are never replayed.
@@ -249,9 +265,9 @@ Cloudflare receives the lookup word in transit, then the existing server/provide
 
 ## Website policy and positioning (2026-10-26)
 
-`site-settings.ts` owns `local:siteSettings` (`schemaVersion: 1`, bounded exact disabled hostnames). The background serializes writes; schema 0 is normalized in memory, and corrupt/future values remain untouched until explicit reset. Settings are separate from vocabulary, credentials and cloud synchronization.
+`site-settings.ts` owns `local:siteSettings` (`schemaVersion: 1`, up to 500 exact hostnames each in `disabledHosts` and optional `highlightHosts`). Disabling a site removes its highlight grant. The background serializes writes; schema 0 is normalized in memory, and corrupt/future values remain untouched until explicit reset. Settings are separate from vocabulary, credentials and cloud synchronization.
 
-`site-messages.ts` resolves the top-level URL with browser.tabs metadata. Only extension pages may mutate rules; the active tab ID and expected hostname are checked for a toggle. Content scripts request `SITE_ACCESS`, watch storage only to trigger policy reload, and remain inactive until access succeeds. The background separately gates GET_DEFINITION, GET_TRANSLATION, GET_PHONETICS and SAVE_WORD from page tabs. The context-menu service checks the policy before provider I/O and immediately before saving. Existing saved data and submitted writes are not deleted or rolled back by a policy change.
+`site-messages.ts` resolves the top-level URL with browser.tabs metadata. Only extension pages may mutate rules; the active tab ID and expected hostname are checked for a toggle. Content scripts request `SITE_ACCESS`, watch storage to trigger policy reload and remain inactive until access succeeds. Settings uses `SITE_SET_HIGHLIGHTS` for explicit grants. Only the authorized top frame can request `SITE_DUE_WORDS`. The background separately gates GET_DEFINITION, GET_TRANSLATION, GET_PHONETICS and SAVE_WORD from page tabs. The context-menu service checks the policy before provider I/O and immediately before saving. Existing saved data and submitted writes are not deleted or rolled back by a policy change.
 
 `popup-position.ts` computes visual viewport bounds, host coordinate conversion and release-line anchors. SelectionPopup measures a hidden fixed 100px calibration element in the same tree, coalesces viewport/scroll events with requestAnimationFrame, and disconnects geometry observers/listeners on close. Translation/scaling are covered; arbitrary rotations/perspective and physical pinch gestures are not claimed from these checks.
 

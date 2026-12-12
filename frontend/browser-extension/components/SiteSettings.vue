@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { storage } from 'wxt/utils/storage';
 import { SITE_SETTINGS_KEY, type SiteStatus } from '~/services/site-settings';
 const status = ref<SiteStatus>();
+const highlighting = computed(() => Boolean(status.value?.enabled && status.value.hostname &&
+  status.value.settings?.highlightHosts?.includes(status.value.hostname)));
 const error = ref('');
 const busy = ref(false);
 const confirmReset = ref(false);
@@ -43,6 +45,19 @@ onUnmounted(() => { disposed = true; revision++; stop?.(); });
         </button>
       </div>
       <p v-else class="setting-row">Open an HTTP or HTTPS webpage to change its setting.</p>
+      <div v-if="status?.hostname && status.settings" class="setting-row">
+        <span>
+          <span id="highlight-label">Highlight due words</span>
+          <small id="highlight-hint">{{ status.enabled
+            ? 'Mark the first occurrence of up to 100 words due for review on each page.'
+            : 'Enable this website to turn on highlights.' }}</small>
+        </span>
+        <button type="button" class="highlight-switch" role="switch" :aria-checked="highlighting"
+          aria-labelledby="highlight-label" aria-describedby="highlight-hint" :disabled="busy || !status.enabled"
+          @click="change({ type: 'SITE_SET_HIGHLIGHTS', tabId: status.tabId, hostname: status.hostname, enabled: !highlighting })">
+          <span aria-hidden="true" />
+        </button>
+      </div>
       <p v-if="status?.error" class="setting-row" role="alert">{{ status.error }}</p>
       <template v-if="status?.settings">
         <p v-if="!status.settings.disabledHosts.length" class="setting-row">No websites disabled.</p>
@@ -68,4 +83,9 @@ onUnmounted(() => { disposed = true; revision++; stop?.(); });
 <style scoped>
 .site-host { overflow-wrap: anywhere; min-width: 0; }
 .setting-row { gap: 12px; }
+.highlight-switch { width: 42px; height: 25px; flex-shrink: 0; border: 1px solid var(--rm-muted); border-radius: 99px; padding: 2px; background: var(--rm-border); }
+.highlight-switch span { display: block; width: 19px; height: 19px; border-radius: 50%; background: white; box-shadow: 0 1px 3px #0003; }
+.highlight-switch[aria-checked="true"] { background: #3e775e; border-color: #3e775e; }
+.highlight-switch[aria-checked="true"] span { transform: translateX(17px); }
+.highlight-switch:disabled { opacity: .48; }
 </style>

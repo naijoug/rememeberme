@@ -1,5 +1,19 @@
 # Verification and browser checklist
 
+## Daily review and search (2026-12-12)
+
+Run `npm test -- services/review services/cloud-vocabulary.test.ts components/review components/VocabularySearch.test.ts entrypoints/popup/App.test.ts` and `npm run compile`. The tests cover queue order, daily limits, scope and version checks, retries of frozen requests, simulated concurrent grades, safe cloze rendering and original record numbers for search hits beyond the first ten.
+
+Use a disposable extension profile with synthetic records for two meanings of one word and another word missing its context. Check both review modes, switching examples, missing-context fallback, explicit grading, reopening the popup and unchanged local JSON exports. Search by sentence and domain, open a hit and check toolbar position, back navigation and dark mode. Cross-device acceptance requires a separate account test.
+
+## Study tools (2026-12-12)
+
+Run `npm test -- services/study services/review services/site-settings services/practice services/video components/practice components/video tests/content` and `npm run compile`. Use a disposable browser profile with synthetic records. Pin an older example, choose a sense and reload. Compare JSON before and after. Check the Anki download with both optional fields off and then on. Filter practice by site and check the new tab. Verify linked forms retain independent counts.
+
+For live checks, opt into highlighting on one fixture host, insert text dynamically and disable the host. Use a local HTML video with a caption track, save a cue and reopen the link. Test notification permission denial, delivery, click and revocation separately. Mocked alarms, tab messages and caption fixtures do not establish system delivery or compatibility with third-party players.
+
+Local verification on 2026-12-12 used Node 22.22.3. All 517 tests passed across 62 files with `--maxWorkers=2 --testTimeout=60000 --hookTimeout=60000`. Type checking, the Chrome build and the built directory integrity check passed. Headless Chromium loaded the build in disposable profiles and exercised cloze, grading, search, dark mode, a pinned example and selected meaning after reload, Anki download, and opening a site-filtered practice tab. Synthetic JSON exports were unchanged. Local logs and captures are under `.qa/worktree-check/`. Live notifications, on-page highlighting, video playback and account sync were outside this browser run.
+
 ## Server dictionary candidate 0.1.8
 
 Run the backend dictionary-assets and gateway/bridge tests plus its typecheck, build and extracted-release check. The data tests compare every approved entry, all 146,548 exact IPA spellings and all six category memberships. Extension `server-lookup.test.ts` exercises disk persistence, count/byte eviction, per-field age/version preservation, negative expiry, partial failures, cancellation and shared requests. Other tests retain legacy readers solely as conversion regressions against backend resources; they no longer demonstrate packaged runtime dictionaries.
@@ -164,7 +178,7 @@ Mark each case **Not run**, **Pass**, **Fail**, or **Blocked**, with evidence. T
 | Right-click on a page without a receiving script, or navigate away during lookup | Connection checked before lookup; feedback mode retries page connection once; toolbar fallback preserves the original failure or completed-save result |
 | Open the toolbar popup, sort, open a word, reset, cancel deletion, confirm deletion | Display and stored data agree; reset preserves history and cancel preserves the word |
 | Load over 100 fixture words, open a long history, go back and scroll to the final word | Detail scroll does not affect virtual rows; list position restores on back and the last word is reachable |
-| Switch Light / Dark using the toolbar header sun/moon button | Toolbar and open page card update consistently; the choice persists without changing vocabulary; no footer theme selector appears |
+| Open Settings and switch Theme between Light and Dark | Toolbar and open page card update consistently and the choice persists without changing vocabulary |
 | Stop both online responses for a word absent from the local index | Within the source-specific deadline (10 seconds English, 22 seconds Chinese) the loading UI becomes a retryable error; the counter can still record the selected word/context |
 | Delete a word after scrolling deep into a large vocabulary list | Confirmation covers the viewport; cancel preserves the entry and confirm deletes it |
 | Export fixtures, import into an empty disposable profile | Counts and history survive the round trip |

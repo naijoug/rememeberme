@@ -56,6 +56,7 @@ export async function verifyReleaseDirectory(directory, expectedVersion) {
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.version, expectedVersion);
   assert.deepEqual(manifest.permissions, ['storage', 'contextMenus', ...(accounts ? ['identity', 'alarms'] : [])]);
+  if (manifest.optional_permissions) assert.deepEqual(manifest.optional_permissions, ['notifications']);
   assert.ok(!/localhost|127\.0\.0\.1|3937|unsafe-eval/.test(JSON.stringify(manifest)), 'Development manifest');
   await resource(manifest.action?.default_popup);
   if (practice) await resource('practice.html');

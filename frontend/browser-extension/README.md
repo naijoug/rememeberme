@@ -1,5 +1,14 @@
 # Remember Me browser extension
 
+## Review and practice (current source)
+
+- Open **今日复习** to review due words, or **原句填空** to recall a word from a saved sentence. Reveal the answer and grade it to update the schedule. In Settings, enable **每日提醒** to receive a daily due count on this browser. Notifications require permission.
+- Search by word, sentence or source hostname. Use **筛选练习** to practice the results, today's saves or words from one site. **导出 Anki** previews a text export that omits sentences and URLs unless you select them.
+- In word details, choose **本句义项** or **设为首选例句** to customize the review card. Confirm a related form to compare the two histories. These choices stay in the current local vocabulary. They leave the original definitions, counts and JSON backup format intact.
+- Enable **Highlight due words** per site to mark the first occurrence of due words. **字幕取词** reads nearby captions from enabled HTML video text tracks on the current top-level page. Save a word, then open its history link to seek back on supported players. The saved sentence and URL can contain private information.
+
+See the [feature plan](../../docs/plans/feature-priorities.md), [behavior](docs/behavior.md) and [verification guide](docs/testing.md).
+
 ## 0.1.10
 
 Automatic lookups skip editable drafts and form fields. The Remember Me context menu provides an explicit lookup action for supported selections. An upgrade migrates existing device sessions into extension-origin IndexedDB. Word lookup and saved vocabulary remain available when the optional explanation provider is busy.

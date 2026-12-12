@@ -155,6 +155,12 @@ The shared iOS settings assertions now expect Sign in with GitHub without an API
 address or anonymous-vocabulary controls. Building iOS is not executing those UI tests.
 
 
+## macOS screenshot capture
+
+From `frontend/apple/Packages/RememberMeUI`, run `swift test --jobs 2 --filter screenshot` on Mac. `ScreenshotTests.swift` injects permission and selector responses and draws text into an in-memory bitmap for Vision. It checks cancellation and private temporary-file removal, blank results, word/sentence validation, explicit word-only lookup with a mock transport, local source retention, duplicate rejection, account wire privacy with source sharing on and owner changes during a draft. These tests use disposable stores and never invoke the live selector.
+
+Separate interactive acceptance requires a disposable vocabulary and a screen containing only synthetic text. Check the Options menu and Command-Shift-K, denial and retry in System Settings, app hiding and return from another app, multi-display selection, Esc, sheet cancellation, closing a window mid-request and switching accounts in a second window. Correct a misread sentence, select a single word, confirm, edit again, then save without lookup. Check Shared source, empty Records and an unrecorded count. Verify selector behavior separately for sandboxed and unsandboxed builds. Unit tests and unsigned builds do not establish those results.
+
 ## macOS updater
 
 The Mac target pins Sparkle through Xcode; shared SwiftPM tests stay independent

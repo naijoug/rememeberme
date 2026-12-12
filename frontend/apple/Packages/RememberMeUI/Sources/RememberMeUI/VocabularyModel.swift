@@ -56,7 +56,7 @@ import Combine
     private var accountBackupSnapshot: ServerSnapshot?
     private var previewTask: Task<Void, Never>?
     private var importTask: Task<Void, Never>?
-    private var scopeID = UUID()
+    private(set) var scopeID = UUID()
     private var subscriptions: Set<AnyCancellable> = []
     private let switchedReminders: @MainActor (LocalRepository) async -> Void
 
@@ -444,7 +444,8 @@ import Combine
         await refreshInterruptedImports()
     }
 
-    func save(word: String, definition: JSONValue, notes: String, original: VocabularyEntry?, kind: EntryKind = .word, expectedOwner: String? = nil) async -> Bool {
+    func save(word: String, definition: JSONValue, notes: String, original: VocabularyEntry?, kind: EntryKind = .word,
+              expectedOwner: String? = nil, captureOrigin: CaptureDraft? = nil) async -> Bool {
         let scope = scopeID
         do {
             guard let repository else { throw ClientError.invalidData("local store unavailable") }
@@ -453,6 +454,7 @@ import Combine
                 _ = try await repository.update(original.id, expectedVersion: original.version, definition: definition, notes: notes, kind: kind)
             } else {
                 var entry = VocabularyEntry(word: LegacyCodec.trim(word), kind: kind, definition: definition); entry.notes = notes
+                entry.captureOrigin = captureOrigin
                 try await repository.create(entry)
                 guard scopeID == scope else { return false }; selection = entry.id
             }

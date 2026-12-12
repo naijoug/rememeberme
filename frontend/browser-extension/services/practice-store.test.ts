@@ -5,6 +5,7 @@ import { CloudVocabulary } from './cloud-vocabulary';
 import type { BackendClient } from './backend-client';
 import type { PracticeAction, PracticeCommand, PracticeRecord, PracticeView } from '~/types/practice';
 import { practiceKey } from './practice-store';
+import { practiceEntryVersion } from './practice-source';
 import { handlePracticeMessage, parsePracticeMessage } from './practice-handler';
 import type { WireEntry } from '../../../contracts/api-v1';
 const local = vi.hoisted(() => ({ values: new Map<string, unknown>() }));
@@ -21,6 +22,24 @@ function fixture() {
 const get = (repo: CloudVocabulary) => repo.practice({ type: 'PRACTICE_GET' });
 const command = (v: PracticeView, action: PracticeAction): PracticeCommand => ({ type: 'PRACTICE_COMMAND', requestId: crypto.randomUUID(), owner: v.owner, scope: v.scope, revision: v.revision, action });
 const start = (v: PracticeView) => command(v, { kind: 'start', mode: 'recall', replace: false });
+it('rejects a partial or changed selection atomically even if the practice revision has not changed', async () => {
+  const { repo } = fixture();
+  const words = await repo.getAllWords();
+  const view = await repo.practice(command(await get(repo), { kind: 'start', mode: 'copy', entryIds: [words[0].id!], replace: false }));
+  const pick = command(view, { kind: 'start', mode: 'recall', replace: true, entryIds: words.map(w => w.id!), entryVersions: words.map(practiceEntryVersion) });
+  await repo.resetCount(words[1].id!);
+  await expect(repo.practice(pick)).rejects.toThrow('所选单词');
+  await repo.deleteWord(words[2].id!);
+  await expect(repo.practice(command(view, { kind: 'start', mode: 'recall', replace: true, entryIds: words.map(w => w.id!) }))).rejects.toThrow('所选单词');
+  expect(await get(repo)).toMatchObject({ revision: view.revision, session: view.session });
+});
+it('rejects empty, duplicate, oversized or malformed selections before storage', async () => {
+  const { repo } = fixture(), view = await get(repo);
+  for (const data of [{ entryIds: [] }, { entryIds: ['one', 'one'] }, { entryIds: Array.from({ length: 11 }, (_, i) => String(i)) },
+    { entryVersions: [] }, { entryIds: ['one'], entryVersions: [] }, { entryIds: ['one'], entryVersions: [[1, 2, -1]] }]) {
+    expect(() => parsePracticeMessage({ ...start(view), action: { kind: 'start', mode: 'copy', replace: false, ...data } })).toThrow('Invalid');
+  }
+});
 it('commits a practice receipt and cursor exactly once while preserving vocabulary JSON/outbox', async () => {
   const { repo, db, client } = fixture();
   const before = await repo.exportData(), partition = await db.read('anonymous');
