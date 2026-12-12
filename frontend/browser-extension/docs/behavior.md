@@ -1,5 +1,22 @@
 # Browser extension behavior
 
+## Daily review and sentence recall (2026-12-12)
+
+Open **今日复习** from the vocabulary list. Due words come first, then **学习新词** offers the oldest new words, up to 20 per calendar day. The counts cover the selected vocabulary, independent of list filters. The device uses its local day and a synced account uses the account timezone. Paused sync, incomplete downloads and unavailable daily allowances block account review. Entries awaiting changes are skipped until synchronized.
+
+**原句填空** uses the same schedule. Mentally supply the missing word, then choose **揭晓答案**. The popup masks every whole occurrence and cycles through distinct usable sentences from the last 20 saved records across reviews. A preferred example takes priority even when older. Missing context falls back to the word prompt. After reveal, **换一句** shows another record with its own meaning and HTTP(S) source. The card labels a fallback to the current definition.
+
+Only **忘了 / 模糊 / 记得** schedule an answer. The first grade schedules tomorrow. Later grades restart, hold or advance through 1, 3, 7, 14 and 30 days. Closing the popup, revealing an answer, changing sentences and free dictation preserve the schedule. Grading preserves saved counts and reading history. Local schedules stay on this device, outside JSON backups and device-word copies. Synced reviews use the existing account protocol and can update the word's last-updated time.
+
+## Study tools (2026-12-12)
+
+- Expand a saved record to choose a meaning from that snapshot or pin a usable example. Choose **默认释义** or **取消首选例句** to undo. Confirm suggested related forms to compare their histories. Unlinking preserves both words. Counts and review schedules remain separate.
+- **筛选练习** samples up to ten eligible words from the current results. Filter by hostname or by encounters saved on the device's current calendar day. An unfinished round requires confirmation before replacement.
+- **导出 Anki** starts with all current results selected. Check the preview of the first selected card and download the tab-separated text file. Import as plain text with Front and Back fields. Sentences and URLs each require opting in and may reveal private reading material. JSON backup is separate.
+- In Settings, **Highlight due words** applies only to the current hostname. The top-level page marks up to 100 distinct due words, once each, skipping editable and code areas. Disabling the site also revokes its highlight setting.
+- **每日提醒** is off by default. Enabling requests notification permission. At the selected device time the browser checks the active vocabulary and can show its due count once per local day. Click to open review. Dismissing leaves grades and future reminders alone. Other browsers and Apple devices schedule independently.
+- **字幕取词** reads nearby English words from enabled, accessible subtitle or caption tracks on the current top-level HTML video page. Choose a cue and a word before saving. Lookup can send the word online. The record keeps the sentence and a timestamped page link. Opening the link attempts to seek without starting playback. Embedded frames, custom subtitle overlays, changed video order and players that strip URL fragments may prevent capture or seeking.
+
 ## Word dictation (source update, 2026-11-08)
 
 - The vocabulary list header has a headphones button immediately before Settings,
@@ -110,7 +127,7 @@ Chinese translation text in the page card and vocabulary reading view displays b
 
 ## Vocabulary and backups
 
-- The Paper & Sage toolbar popup lists saved words with a brief definition and count, initially sorted by count. Search filters by word; the sort control can switch to last-updated time. Opening a word shows a dedicated reading view with definition and history, and a Vocabulary back button. The header gear opens the unified Settings page, including import/export. Empty and error states remain actionable.
+- The toolbar popup lists saved words with a brief definition and count, initially sorted by count. Search matches spelling first, then saved sentence text or HTTP(S) hostnames, case-insensitively. A history match previews the latest hit and opens it first with its original record number. Spelling hits open the normal reading view. The sort control can switch to last-updated time. Settings includes import/export.
 - Above 100 words the list uses fixed-height virtual rows. Details and long histories are outside that virtual list, so scrolling inside a definition cannot remove it. Returning to the list restores its position; replacing/sorting/filtering the list starts at the top. Delete confirmation stays outside translated rows, initially focuses Cancel and supports Escape.
 - Saves from pages and the context menu, imports, deletes and resets share the background's operation queue. Reads and exports wait for earlier queued operations. A failed operation reports an error and does not block later requests.
 - Deletion requires confirmation; cancelling preserves the word. Reset sets count to zero and retains history. Count therefore need not equal history length.
@@ -134,7 +151,7 @@ These are documented gaps, not claims that the original requirements have passed
 | Legacy storage vs account storage | Account/local partitions now use IndexedDB; original `local:words` is retained | Compatibility is covered by disk/mock/HTTP fixtures; real browser upgrade acceptance remains required |
 | Design promised optional URL recording and exports without sensitive data | Full URLs and contexts are saved and exported | A privacy control would require new UI and behavior; it does not exist today |
 
-The shared Node/SQLite API, explicit browser account synchronization and native Apple clients are implemented. Hosted/installed-client acceptance and the full website remain unfinished; review features are implemented in native clients, not in this extension. Static designs under `frontend/designs/` are references, not proof of product functionality.
+The shared Node/SQLite API, browser account synchronization and native Apple clients are implemented. Browser and Apple clients share the review schedule. Hosted and installed-client acceptance and the full website remain unfinished. Static designs under `frontend/designs/` are references.
 
 ## Cloud account behavior
 

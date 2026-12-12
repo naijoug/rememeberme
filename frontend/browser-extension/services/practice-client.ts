@@ -44,6 +44,11 @@ export class PracticeClient {
       // A response might have committed in the old partition. Its durable session remains there.
       this.clearPending(); return view;
     }
+    // A popup selection was confirmed against one displayed vocabulary scope.
+    // After switching away and back, inspect the durable round without replaying it.
+    if (this.pending.action.kind === 'start' && this.pending.action.entryVersions && this.pending.scope !== view.scope) {
+      this.clearPending(); return view;
+    }
     this.pending.scope = view.scope; // Reconnect only. Keep the exact operation ID/body/revision.
     this.persistence.setItem(PENDING_KEY, JSON.stringify(this.pending));
     return this.submit();

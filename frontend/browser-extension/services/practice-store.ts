@@ -1,6 +1,6 @@
 import type { PracticeCommand, PracticeRecord, PracticeSession, PracticeView } from '~/types/practice';
 import { answerPractice, currentTurn, newPracticeSession, practiceSummary, reconcilePractice } from './practice-engine';
-import { practiceBlock, practiceWords, type PracticeVocabulary } from './practice-source';
+import { practiceBlock, practiceEntryVersion, practiceWords, type PracticeVocabulary } from './practice-source';
 
 export const practiceKey = (owner: string) => 'practice:v1:' + owner;
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -9,6 +9,7 @@ const id = (v: unknown) => typeof v === 'string' && /^[a-zA-Z0-9:_-]{1,200}$/.te
 const integer = (v: unknown, max = Number.MAX_SAFE_INTEGER) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v <= max;
 function validSession(value: unknown): value is PracticeSession {
   if (!object(value) || !id(value.id) || !text(value.owner, 500) || !value.owner
+    || (value.filtered !== undefined && typeof value.filtered !== 'boolean')
     || !(value.epoch === null || id(value.epoch)) || !['copy', 'recall'].includes(String(value.mode))
     || !integer(value.invalidated, 10) || !Array.isArray(value.words) || value.words.length > 10
     || !Array.isArray(value.queue) || !Array.isArray(value.attempts) || value.queue.length + value.attempts.length > 30) return false;
@@ -69,8 +70,21 @@ export function applyPractice(r: PracticeRecord, owner: string, state: PracticeV
     case 'start': {
       if (r.session?.queue.length && !action.replace) throw new Error('Confirm before replacing an unfinished session.');
       let words = practiceWords(state).words;
-      if (action.entryIds) words = words.filter(w => action.entryIds!.includes(w.id));
+      const { entryIds, entryVersions } = action;
+      if (entryIds) {
+        words = words.filter(w => entryIds.includes(w.id));
+        // Vocabulary writes need not change the practice revision. Check the entire
+        // selection inside the transaction before discarding the old round.
+        const stale = words.length !== entryIds.length || entryVersions?.some((version, index) => {
+          const entry = state.entries.find(e => e.id === entryIds[index] && !e.deleted);
+          return !entry || practiceEntryVersion(entry.value).some((value, i) => value !== version[i]);
+        });
+        if (stale) throw new Error('所选单词已变更或不可用，请刷新词库后重新筛选。');
+      }
       r.session = newPracticeSession(owner, state.epoch ?? null, action.mode, words);
+      if (entryIds) r.session.filtered = true;
+      // The popup creates the round. Only the practice tab starts its clock.
+      if (entryVersions) r.session.queue[0].started = false;
       break;
     }
     case 'resume': {
@@ -101,6 +115,7 @@ export function practiceView(r: PracticeRecord, owner: string, scope: string, st
   return { owner, scope, revision: r.revision, label: owner === 'anonymous' ? 'On this device' : state.displayName ? `GitHub · ${state.displayName}` : 'Account vocabulary', blocked,
     available: { copy: projected.words.length, recall: projected.words.length, excluded: projected.excluded },
     session: !s || blocked ? null : { id: s.id, mode: s.mode, completed: s.queue.length === 0, invalidated: s.invalidated,
+      ...(s.filtered ? { filteredIds: s.words.map(w => w.id) } : {}),
       current: !turn || !word ? null : { turnId: turn.id, activationId: turn.activationId ?? turn.id, round: turn.round, prompt: word.prompt, source: word.source,
         // Both modes need the word for device speech and the in-place reference layer.
         // Recall obscures that layer in the UI; this is not an answer-security boundary.

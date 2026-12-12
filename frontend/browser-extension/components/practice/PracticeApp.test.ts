@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createApp, nextTick, type App } from 'vue';
 import PracticeApp from './PracticeApp.vue';
+import FilteredPractice from './FilteredPractice.vue';
 import { CloudVocabulary } from '~/services/cloud-vocabulary';
 import { VocabularyDB } from '~/services/vocabulary-db';
 import { handlePracticeMessage } from '~/services/practice-handler';
@@ -30,6 +31,36 @@ async function mount() { app = createApp(PracticeApp); app.mount(root); await vi
 async function click(text: string) { const b = [...root.querySelectorAll('button')].find(b => b.textContent?.trim() === text || b.getAttribute('aria-label') === text); expect(b, text).toBeTruthy(); b!.click(); await nextTick(); }
 async function ready() { await vi.waitFor(() => expect(root.querySelector<HTMLInputElement>('input')?.disabled).toBe(false)); }
 async function type(value: string) { const input = root.querySelector('input')!; input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); await nextTick(); }
+it('hands the exact filtered selection to a focused practice page without an interruption or private URL data', async () => {
+  const create = vi.fn();
+  Object.assign(browser, { tabs: { create } });
+  const words = await repo.getAllWords();
+  await repo.saveWord('pear', { word: 'pear', phonetics: [], meanings: [] }, '', '');
+  app = createApp(FilteredPractice, { words, owner: 'anonymous' }); app.mount(root);
+  await click('筛选练习');
+  await vi.waitFor(() => expect(root.querySelector('select')).toBeTruthy());
+  root.querySelector<HTMLInputElement>('input[value=recall]')!.click();
+  await click('开始练习');
+  await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
+  const view = await repo.practice({ type: 'PRACTICE_GET' });
+  expect(view.session).toMatchObject({ mode: 'recall', filteredIds: [words[0].id], current: { started: false } });
+  expect(create).toHaveBeenCalledWith({ url: 'chrome-extension://fixture/practice.html#filtered=' + view.session!.id });
+  app.unmount();
+  app = createApp(PracticeApp, { requestedSession: view.session!.id }); app.mount(root);
+  await ready();
+  expect((await repo.practice({ type: 'PRACTICE_GET' })).session?.current).toMatchObject({ started: true, interrupted: false, word: 'apple' });
+  await click('看词跟写'); await click('开始新一轮'); await ready();
+  expect((await repo.practice({ type: 'PRACTICE_GET' })).session).toMatchObject({ mode: 'copy', filteredIds: [words[0].id] });
+});
+it('does not show or resume an unrelated session after a stale handoff', async () => {
+  const view = await repo.practice({ type: 'PRACTICE_GET' });
+  await repo.practice({ type: 'PRACTICE_COMMAND', owner: view.owner, scope: view.scope, revision: view.revision,
+    requestId: crypto.randomUUID(), action: { kind: 'start', mode: 'copy', replace: false } });
+  app = createApp(PracticeApp, { requestedSession: 'another-session' }); app.mount(root);
+  await vi.waitFor(() => expect(root.textContent).toContain('重新筛选'));
+  expect(root.querySelector('input')).toBeNull();
+  expect(messages.filter(m => m.type === 'PRACTICE_COMMAND')).toHaveLength(0);
+});
 it('defaults to copy and completes without Enter, Check or Next buttons; preserves vocabulary', async () => {
   const before = await repo.exportData(); await mount();
   expect([...root.querySelectorAll('button')].find(b => b.textContent === '看词跟写')?.getAttribute('aria-pressed')).toBe('true');

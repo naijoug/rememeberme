@@ -101,3 +101,65 @@ it('does not transiently disable an enabled page when a different site rule chan
   expect(listener).toHaveBeenCalledExactlyOnceWith({enabled:true,hostname:'kept.test'});
   stop();vi.unstubAllGlobals();
 });
+
+const page = { url: 'https://example.test/article', frameId: 0, tab: { id: 2, url: 'https://example.test/' } };
+const enable = { type: 'SITE_SET_HIGHLIGHTS', tabId: 2, hostname: 'example.test', enabled: true };
+const request = { type: 'SITE_DUE_WORDS', hostname: 'example.test' };
+
+it('defaults to no grants, persists explicit grants separately, and revokes on disable and reset', async () => {
+  const f = fixture();
+  const access = () => f.store.access(page.url);
+  expect((await access()).highlight).toBe(false);
+  expect(parseSiteSettings({ schemaVersion: 0, disabledHosts: [], highlightHosts: ['example.test'] }).highlightHosts).toBeUndefined();
+  for (const highlightHosts of ['oops', ['example.test:443'], ['example.test', null], Array(501).fill('example.test')]) {
+    expect(() => parseSiteSettings({ schemaVersion: 1, disabledHosts: [], highlightHosts })).toThrow();
+  }
+  await Promise.all([f.store.setHighlight('example.test', true), f.store.setEnabled('other.test', false)]);
+  expect(f.value()).toEqual({ schemaVersion: 1, disabledHosts: ['other.test'], highlightHosts: ['example.test'] });
+  expect((await fixture(f.value()).store.access('http://example.test.:8000/')).highlight).toBe(true);
+  expect((await f.store.access('https://sub.example.test/')).highlight).toBe(false);
+  await f.store.setEnabled('example.test', false);
+  await expect(f.store.setHighlight('example.test', true)).rejects.toThrow();
+  await f.store.setEnabled('example.test', true);
+  expect((await access()).highlight).toBe(false);
+  await f.store.setHighlight('example.test', true);
+  await f.store.reset();
+  expect((await access()).highlight).toBe(false);
+});
+
+it('requires an extension page and current tab to opt in, then only serves the matching top frame', async () => {
+  const { store, write } = fixture();
+  const read = vi.fn(async () => ['apple']);
+  const handle = (message: object, source: object) => handleSiteMessage(message, source, store, tabs, extension, read);
+  expect(await handle(request, page)).toMatchObject({ success: false });
+  expect(await handle(enable, page)).toMatchObject({ success: false });
+  expect(await handle({ ...enable, hostname: 'wrong.test' }, sender)).toMatchObject({ success: false });
+  expect(await handle({ ...enable, tabId: 5 }, sender)).toMatchObject({ success: false });
+  expect(write).not.toHaveBeenCalled();
+  expect(await handle(enable, sender)).toMatchObject({ success: true });
+  for (const source of [sender, {}, { ...page, frameId: 5 }, { ...page, frameId: undefined },
+    { ...page, url: 'https://wrong.test/' }, { ...page, url: 'file:///tmp/test' },
+    { ...page, tab: { id: 9 } }, { ...page, tab: { id: 2, url: 'https://wrong.test' } }]) {
+    expect(await handle(request, source)).toMatchObject({ success: false });
+  }
+  expect(await handle({ ...request, hostname: 'wrong.test' }, page)).toMatchObject({ success: false });
+  expect(read).not.toHaveBeenCalled();
+  expect(await handle(request, page)).toEqual({ success: true, data: ['apple'] });
+  expect(await handle({ ...enable, enabled: false }, sender)).toMatchObject({ success: true });
+  expect(await handle(request, page)).toMatchObject({ success: false });
+  expect(read).toHaveBeenCalledOnce();
+});
+
+it('drops a reply if the tab navigates or permission disappears during a read', async () => {
+  const { store } = fixture();
+  await store.setHighlight('example.test', true);
+  const handle = (read: () => Promise<string[]>) => handleSiteMessage(request, page, store, tabs, extension, read);
+  expect(await handle(async () => {
+    tabs.get.mockResolvedValueOnce({ id: 2, url: 'https://other.test' });
+    return ['apple'];
+  })).toEqual({ success: false, error: expect.any(String) });
+  expect(await handle(async () => {
+    await store.setEnabled('example.test', false);
+    return ['apple'];
+  })).toEqual({ success: false, error: expect.any(String) });
+});

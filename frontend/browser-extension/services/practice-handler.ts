@@ -1,6 +1,16 @@
 import type { PracticeMessage, PracticeCommand, PracticeView } from '~/types/practice';
+import { MAX_PRACTICE_WORDS } from './practice-engine';
 const id = (v: unknown): v is string => typeof v === 'string' && /^[a-zA-Z0-9:_-]{1,200}$/.test(v);
 const exact = (v: Record<string, unknown>, fields: string[]) => Object.keys(v).every(k => fields.includes(k));
+function validSelection(ids: unknown, versions: unknown) {
+  if (ids === undefined) return versions === undefined;
+  if (!Array.isArray(ids) || !ids.length || ids.length > MAX_PRACTICE_WORDS
+    || !ids.every(id) || new Set(ids).size !== ids.length) return false;
+  if (versions === undefined) return true;
+  return Array.isArray(versions) && versions.length === ids.length
+    && versions.every(v => Array.isArray(v) && v.length === 3 && Number.isFinite(v[0]) && Number.isFinite(v[1])
+      && Number.isSafeInteger(v[2]) && v[2] >= 0);
+}
 export function parsePracticeMessage(value: unknown): PracticeMessage {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid practice request.');
   const m = value as Record<string, unknown>;
@@ -15,8 +25,9 @@ export function parsePracticeMessage(value: unknown): PracticeMessage {
     case 'clear': valid = exact(a, ['kind']); break;
     case 'resume': valid = exact(a, ['kind', 'sessionId']) && id(a.sessionId); break;
     case 'reveal': valid = exact(a, ['kind', 'turnId']) && id(a.turnId); break;
-    case 'start': valid = exact(a, ['kind', 'mode', 'replace', 'entryIds']) && ['copy', 'recall'].includes(String(a.mode)) && typeof a.replace === 'boolean'
-      && (a.entryIds === undefined || Array.isArray(a.entryIds) && a.entryIds.length <= 10 && a.entryIds.every(id)); break;
+    case 'start': valid = exact(a, ['kind', 'mode', 'replace', 'entryIds', 'entryVersions'])
+      && (a.mode === 'copy' || a.mode === 'recall') && typeof a.replace === 'boolean'
+      && validSelection(a.entryIds, a.entryVersions); break;
     case 'answer': valid = exact(a, ['kind', 'turnId', 'answer', 'assisted', 'skipped', 'elapsedMs', 'mistakes', 'advance']) && id(a.turnId)
       && typeof a.answer === 'string' && a.answer.length <= 500 && typeof a.assisted === 'boolean' && typeof a.skipped === 'boolean'
       && Number.isFinite(a.elapsedMs) && (a.elapsedMs as number) >= 0 && (a.elapsedMs as number) <= 3_600_000

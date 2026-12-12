@@ -5,6 +5,8 @@ import type { WordEntry } from '~/types';
 import type { ResolvedTheme, ThemePreference } from '~/types/theme';
 import WordList from './WordList.vue';
 import WordDetail from './WordDetail.vue';
+import type { StudyEdit } from '~/services/study';
+import { findHistoryMatch, type HistoryMatch } from './vocabulary-search';
 import PracticeRecords from './practice/PracticeRecords.vue';
 import ConfirmDelete from './ConfirmDelete.vue';
 import { PRIVACY_POLICY_URL } from '~/config/backend';
@@ -16,6 +18,7 @@ const props = withDefaults(defineProps<{
 }>(), { theme: 'light', themePreference: 'system', logoUrl: '/icon/48.png' });
 const emit = defineEmits<{
   practice: [];
+  study: [word: WordEntry, edit: StudyEdit];
   delete: [word: string]; reset: [word: string]; import: [text: string]; export: [];
   'theme-change': [theme: ThemePreference]; retry: [];
 }>();
@@ -33,10 +36,30 @@ const settingsBackButton = ref<HTMLButtonElement>();
 const backButton = ref<HTMLButtonElement>();
 const importError = ref('');
 const selectedEntry = computed(() => props.words.find(entry => (entry.id ?? entry.word) === selected.value));
-const displayedWords = computed(() => props.words.filter(entry => entry.word.toLowerCase().includes(query.value.trim().toLowerCase()) && dictionaryCategories.matches(entry.word, category.value))
-  .slice().sort((a, b) => sortBy.value === 'count' ? b.count - a.count : b.updatedAt - a.updatedAt));
-watch(selectedEntry, entry => { if (!entry) { selected.value = null; confirmWord.value = null; listScrollTop.value = 0; } });
-async function openWord(word: string) { selected.value = word; await nextTick(); backButton.value?.focus(); }
+const results = computed(() => {
+  const term = query.value.trim().toLowerCase();
+  const matches = new Map<string, HistoryMatch>();
+  const words = props.words.filter(entry => {
+    if (!dictionaryCategories.matches(entry.word, category.value)) return false;
+    // A spelling hit still opens the normal reading view.
+    if (!term || entry.word.toLowerCase().includes(term)) return true;
+    const match = findHistoryMatch(entry.history, term);
+    if (!match) return false;
+    matches.set(entry.id ?? entry.word, match);
+    return true;
+  });
+  return { words, matches };
+});
+const displayedWords = computed(() => results.value.words.slice()
+  .sort((a, b) => sortBy.value === 'count' ? b.count - a.count : b.updatedAt - a.updatedAt));
+const selectedMatch = computed(() => selected.value ? results.value.matches.get(selected.value) : undefined);
+watch(displayedWords, () => { listScrollTop.value = 0; });
+watch(selectedEntry, entry => { if (!entry) { selected.value = null; confirmWord.value = null; } });
+async function openWord(word: string) {
+  selected.value = word;
+  await nextTick();
+  backButton.value?.focus({ preventScroll: true });
+}
 async function openSettings() {
   if (settingsOpen.value) return;
   settingsOpen.value = true;
@@ -54,7 +77,7 @@ async function showVocabulary() {
   await closeSettings();
 }
 function keydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || confirmWord.value) return;
+  if (event.key !== 'Escape' || confirmWord.value || (event.target instanceof Element && event.target.closest('dialog'))) return;
   if (settingsOpen.value) { event.preventDefault(); void closeSettings(); }
   else selected.value = null;
 }
@@ -156,8 +179,8 @@ async function importFile(event: Event) {
     <main v-else class="vocabulary-main" :aria-busy="loading || busy">
       <div v-if="loading && !words.length" class="loading" role="status">Opening your vocabulary…</div>
       <div v-else-if="selectedEntry" class="detail-view">
-        <button ref="backButton" class="back-link" @click="selected = null"><NavArrowLeft width="17" height="17" aria-hidden="true" /><span>Vocabulary</span><span aria-hidden="true">/</span><span>{{ selectedEntry.word }}</span></button>
-        <WordDetail :word-entry="selectedEntry" />
+        <button ref="backButton" class="back-link" :class="{ 'search-back': selectedMatch }" @click="selected = null"><NavArrowLeft width="17" height="17" aria-hidden="true" /><span>Vocabulary</span><span aria-hidden="true">/</span><span>{{ selectedEntry.word }}</span></button>
+        <WordDetail :word-entry="selectedEntry" :words="words" :match="selectedMatch" @edit="emit('study', selectedEntry!, $event)" />
         <div class="word-actions">
           <button class="rm-text-action reset-btn" :disabled="busy" @click="emit('reset', selectedEntry.id ?? selectedEntry.word)"><Refresh width="18" height="18" aria-hidden="true" />Reset count</button>
           <button class="rm-text-action delete-btn" :disabled="busy" @click="confirmWord = selectedEntry.word"><Trash width="17" height="17" aria-hidden="true" />Delete</button>
@@ -165,23 +188,38 @@ async function importFile(event: Event) {
       </div>
       <template v-else-if="words.length">
         <div class="list-tools">
-          <label class="search-field"><Search width="17" height="17" aria-hidden="true" /><input v-model="query" type="search" aria-label="Search vocabulary" placeholder="Find a word" /></label>
+          <label class="search-field"><Search width="17" height="17" aria-hidden="true" /><input v-model="query" type="search" aria-label="Search vocabulary" placeholder="Find a word, sentence or domain" /></label>
           <div class="list-heading"><div><strong>Vocabulary</strong><span class="word-total"><template v-if="query.trim() || category">{{ displayedWords.length }} of </template>{{ words.length }} {{ words.length === 1 ? 'word' : 'words' }}</span></div>
             <label class="sort-control"><select v-model="sortBy" aria-label="Sort vocabulary"><option value="count">Most forgotten</option><option value="updatedAt">Last updated</option></select></label>
             <label v-if="dictionaryCategories.categories.length" class="sort-control"><select v-model="category" aria-label="Filter vocabulary by word list"><option value="">All word lists</option><option v-for="item in dictionaryCategories.categories" :key="item.category" :value="item.category">{{ item.label }}</option></select></label>
           </div>
         </div>
-        <WordList v-if="displayedWords.length" :words="displayedWords" :initial-scroll-top="listScrollTop" @scroll-position="listScrollTop = $event" @select="openWord" />
-        <div v-else class="empty"><h2>No matching words</h2><p>Try a different word or clear your filters.</p><button class="rm-button rm-secondary" @click="query = ''; category = ''">Clear filters</button></div>
+        <slot v-if="!loading" name="review" />
+        <slot v-if="!loading" name="tools" :results="displayedWords" />
+        <WordList v-if="displayedWords.length" :words="displayedWords" :matches="results.matches" :initial-scroll-top="listScrollTop" @scroll-position="listScrollTop = $event" @select="openWord" />
+        <div v-else class="empty"><h2>No matching words</h2><p>Try another word, sentence or domain.</p><button class="rm-button rm-secondary" @click="query = ''; category = ''">Clear filters</button></div>
       </template>
       <div v-else class="empty">
         <Bookmark width="32" height="32" stroke-width="1.3" aria-hidden="true" />
         <h2>Your words start here</h2>
         <p>No words saved yet. Select an English word on a webpage, then click the bookmark counter to record it here.</p>
         <button class="rm-button rm-secondary" @click="triggerImport">Import a backup</button>
+        <slot name="tools" :results="[]" />
       </div>
     </main>
     <ConfirmDelete v-if="confirmWord" :word="confirmWord" :busy="busy" @cancel="confirmWord = null" @confirm="emit('delete', selectedEntry?.id ?? confirmWord); confirmWord = null" />
   </div>
   </IconoirProvider>
 </template>
+
+<style scoped>
+.rm-theme .search-back {
+  position: sticky;
+  top: -9px;
+  padding-block: 9px;
+  z-index: 1;
+  width: 100%;
+  background: var(--rm-bg);
+}
+.rm-theme .search-back span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>

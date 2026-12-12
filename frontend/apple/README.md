@@ -79,6 +79,12 @@ Apple apps package WordNet from `backend/resources/dictionaries/wordnet`, includ
 
 See [source privacy and local acceptance](docs/verification/2026-10-09-source-privacy.md), [staging/device setup](docs/staging-device-acceptance.md), [testing](docs/testing.md), [shared contracts](../../contracts/README.md) and the [implementation plan](../../docs/apple-clients-implementation-plan.md).
 
+## Add a word from a screenshot on Mac
+
+Bring the text you want to read into view behind RememberMe, then choose **Options → Add from screenshot…** (Command-Shift-K). Allow screen recording if prompted. RememberMe hides its windows while you drag across a sentence in the system selector. Press Esc to cancel. If permission is denied, enable RememberMe under **System Settings → Privacy & Security → Screen & System Audio Recording** and reopen the app if required.
+
+Vision recognizes English on this Mac. Correct the original sentence, choose or type one word in it, then select **Confirm word and sentence**. You can now look up the word, add a meaning manually or save it without a definition. Only **Save** adds it to your current vocabulary. Lookup can send the word online and account vocabulary can sync as usual. The screenshot is temporary. The sentence stays in the local capture source and complete backups. See [behavior](docs/behavior.md#macos-screenshot-capture) for the privacy boundaries.
+
 ## iOS sharing setup
 
 `RememberMeShare` is embedded in `RememberMeiOS`. Both use `Configuration/SharedCapture.entitlements` and the `REMEMBERME_APP_GROUP` build setting. The default `group.com.rememberme.app` and bundle IDs are provisional development identifiers, not evidence of registration. Before signing/installing, choose an authorized team and configure an App Group available to that team, keeping both targets on the same value. No group or provisioning has been registered automatically.

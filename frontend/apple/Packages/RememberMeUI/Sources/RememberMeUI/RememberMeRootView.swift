@@ -32,6 +32,9 @@ public struct RememberMeRootView: View {
     @State private var settings = false
     @State private var sidebarSelection: String?
     @State private var showingCaptures = false
+    #if os(macOS)
+    @State private var screenshot: ScreenshotSession?
+    #endif
     @State private var showingImportRecovery = false
     @State private var addingOwner = "anonymous"
     @State private var editingOwner = "anonymous"
@@ -94,6 +97,12 @@ public struct RememberMeRootView: View {
                 }
                 ToolbarItem {
                     Menu {
+                        #if os(macOS)
+                        Button("Add from screenshot…") { screenshot = ScreenshotSession(model: model) }
+                            .keyboardShortcut("k", modifiers: [.command, .shift])
+                            .disabled(model.lookup == nil || screenshot != nil)
+                        Divider()
+                        #endif
                         Button("Import extension snapshot") { importingOwner = model.activeOwner; importMode = .firstMigration; importing = true }
                         Button("Merge legacy JSON (adds counts again)") { importingOwner = model.activeOwner; importMode = .legacyMerge; importing = true }
                         Button("Restore complete backup (merge)") { importingOwner = model.activeOwner; importMode = .restoreMerge; importing = true }
@@ -294,7 +303,12 @@ public struct RememberMeRootView: View {
         .sheet(isPresented: $reviewing) {
             if let repository = model.repository { ReviewView(repository: repository) }
         }
-        #if !os(macOS)
+        #if os(macOS)
+        .sheet(item: $screenshot) { session in
+            ScreenshotSheet(model: model, session: session)
+        }
+        .onChange(of: model.scopeID) { screenshot = nil }
+        #else
         .sheet(isPresented: $settings) {
             if let repository = model.repository { NativeSettingsView(repository: repository, account: model.account) }
         }

@@ -23,9 +23,9 @@ import UIKit
     private var task: Task<Void, Never>?
     private var requestID = UUID()
 
-    init(original: VocabularyEntry?, service: LookupService, capture: CaptureDraft? = nil) {
+    init(original: VocabularyEntry?, service: LookupService, capture: CaptureDraft? = nil, confirmedWord: String? = nil) {
         self.original = original; self.service = service
-        word = original?.word ?? ""; notes = original?.notes ?? ""
+        word = original?.word ?? confirmedWord ?? ""; notes = original?.notes ?? ""
         if let capture, original == nil {
             let trimmed = LegacyCodec.trim(capture.text)
             word = trimmed.utf16.count <= 500 ? trimmed : ""
@@ -88,28 +88,39 @@ struct EntryEditor: View {
     @Environment(\.dismiss) private var dismiss
     let save: @MainActor (String, JSONValue, String, VocabularyEntry?, EntryKind) async -> Bool
     let failureMessage: @MainActor () -> String?
+    let reviewed: (word: String, revise: () -> Void)?
     @State private var saveError: String?
     init(original: VocabularyEntry?, service: LookupService,
          capture: CaptureDraft? = nil,
+         reviewed: (word: String, revise: () -> Void)? = nil,
          failureMessage: @escaping @MainActor () -> String? = { nil },
          save: @escaping @MainActor (String, JSONValue, String, VocabularyEntry?, EntryKind) async -> Bool) {
-        _draft = StateObject(wrappedValue: EntryDraft(original: original, service: service, capture: capture)); self.save = save; self.failureMessage = failureMessage
+        _draft = StateObject(wrappedValue: EntryDraft(original: original, service: service, capture: capture, confirmedWord: reviewed?.word))
+        self.reviewed = reviewed; self.save = save; self.failureMessage = failureMessage
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(draft.original == nil ? "Add word" : "Edit definition and notes").font(.title2)
-            HStack {
-                TextField("Word", text: $draft.word).accessibilityIdentifier("word-editor").disabled(draft.original != nil)
-                if draft.original == nil { Button("Paste") { draft.paste() } }
-            }
-            Picker("Type", selection: $draft.kind) {
-                Text("Word").tag(EntryKind.word); Text("Phrase").tag(EntryKind.phrase)
-                Text("Abbreviation").tag(EntryKind.abbreviation); Text("Proper noun").tag(EntryKind.properNoun)
+            if let reviewed {
+                HStack {
+                    Text(verbatim: reviewed.word).font(.headline).lineLimit(1)
+                    Spacer()
+                    Button("Edit word and sentence") { draft.clearLookup(); reviewed.revise() }.disabled(draft.saving)
+                }
+            } else {
+                HStack {
+                    TextField("Word", text: $draft.word).accessibilityIdentifier("word-editor").disabled(draft.original != nil)
+                    if draft.original == nil { Button("Paste") { draft.paste() } }
+                }
+                Picker("Type", selection: $draft.kind) {
+                    Text("Word").tag(EntryKind.word); Text("Phrase").tag(EntryKind.phrase)
+                    Text("Abbreviation").tag(EntryKind.abbreviation); Text("Proper noun").tag(EntryKind.properNoun)
+                }
             }
             HStack {
                 Button(draft.original == nil ? "Look up" : "Refresh definition") { draft.lookup() }
                     .disabled(!LegacyCodec.isEnglishWord(draft.word))
-                Text("Chinese lookup uses your connected backend and Hermes, or MyMemory when no backend account is connected. English misses use Free Dictionary API.").font(.caption).foregroundStyle(.secondary)
+                Text("Chinese lookup uses your connected backend or MyMemory. English misses use Free Dictionary API. Only the word is sent for lookup.").font(.caption).foregroundStyle(.secondary)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
