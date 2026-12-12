@@ -30,11 +30,12 @@ public struct APICredentials: Codable, Sendable, Equatable {
 }
 
 public enum AuthenticationError: Error, Sendable, Equatable, LocalizedError {
-    case invalidServer, invalidCallback, invalidReply, notSignedIn, expired, superseded
+    case providerUnavailable, invalidServer, invalidCallback, invalidReply, notSignedIn, expired, superseded
     case keychain(OSStatus), randomGeneration(OSStatus)
     public var errorDescription: String? {
         switch self {
         case .invalidServer: return "Use an HTTPS API origin without credentials, a path, query or fragment."
+        case .providerUnavailable: return "Remember Me couldn’t reach GitHub. Try signing in again."
         case .invalidCallback: return "The login callback does not match this active sign-in. Start a new sign-in."
         case .invalidReply: return "The server returned an invalid authentication response."
         case .notSignedIn: return "Sign in to connect this device."

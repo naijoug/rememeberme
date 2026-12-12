@@ -32,9 +32,12 @@ public struct NativeLoginAttempt: Sendable {
               components.scheme == callback.scheme, components.host == callback.host, components.path == callback.path,
               components.user == nil, components.password == nil, components.port == nil, components.fragment == nil,
               let items = components.queryItems, items.count == 2,
-              items.filter({ $0.name == "state" }).count == 1, items.filter({ $0.name == "code" }).count == 1,
-              items.first(where: { $0.name == "state" })?.value == state,
-              let code = items.first(where: { $0.name == "code" })?.value,
+              items.filter({ $0.name == "state" }).count == 1,
+              items.first(where: { $0.name == "state" })?.value == state else { throw AuthenticationError.invalidCallback }
+        if items.contains(URLQueryItem(name: "error", value: "temporarily_unavailable")) {
+            throw AuthenticationError.providerUnavailable
+        }
+        guard let code = items.first(where: { $0.name == "code" })?.value,
               code.range(of: "^[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil else { throw AuthenticationError.invalidCallback }
         return code
     }

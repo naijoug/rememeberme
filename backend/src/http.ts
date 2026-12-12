@@ -58,7 +58,23 @@ export function checkOrigin(request: Request, origin: string, clients = '') {
   if (value && ![origin, ...clients.split(',').filter(Boolean)].includes(value)) throw new ApiError('ORIGIN_REJECTED', 403);
 }
 export async function providerJSON(url: string, init: RequestInit = {}): Promise<unknown> {
-  const response = await fetch(url, { ...init, redirect: 'manual', signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) throw new ApiError('LOGIN_PROVIDER_UNAVAILABLE', 502, true);
-  return boundedJSON(response.body, 64 * 1024);
+  const signal = init.signal ?? AbortSignal.timeout(17_000);
+  const request = { ...init, redirect: 'manual' as const, signal };
+  try {
+    let response: Response;
+    try {
+      response = await fetch(url, request);
+    } catch (error) {
+      // Node reports this only before a connection exists. A lost response
+      // could have consumed the provider code and must not repeat the POST.
+      const cause = error instanceof Error ? error.cause : undefined;
+      if (!cause || typeof cause !== 'object' || !('code' in cause)
+        || cause.code !== 'UND_ERR_CONNECT_TIMEOUT' || signal.aborted) throw error;
+      response = await fetch(url, request);
+    }
+    if (!response.ok) throw new ApiError('LOGIN_PROVIDER_UNAVAILABLE', 502, true);
+    return await boundedJSON(response.body, 64 * 1024, signal);
+  } catch {
+    throw new ApiError('LOGIN_PROVIDER_UNAVAILABLE', 502, true);
+  }
 }

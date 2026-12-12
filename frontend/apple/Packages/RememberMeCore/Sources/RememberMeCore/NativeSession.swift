@@ -24,7 +24,12 @@ public actor NativeSession {
     private var refreshing: (id: UUID, generation: UUID, task: Task<APICredentials, Error>)?
     public init(origin: APIOrigin, vault: (any CredentialVault)? = nil, transport: any APITransport = URLSessionAPITransport(),
                 clock: @escaping @Sendable () -> Double = { Date().timeIntervalSince1970 * 1000 }) {
-        self.origin = origin; self.vault = vault ?? KeychainCredentialVault(origin: origin.string)
+        self.origin = origin
+        if Bundle.main.bundleIdentifier == "com.rememberme.app.mac.local" {
+            self.vault = vault ?? KeychainCredentialVault(origin: origin.string, service: "com.rememberme.local.credentials.v1")
+        } else {
+            self.vault = vault ?? KeychainCredentialVault(origin: origin.string)
+        }
         http = APIHTTPClient(origin: origin, transport: transport); self.clock = clock
     }
     public func restoreIdentity() throws -> ConnectedIdentity? {
