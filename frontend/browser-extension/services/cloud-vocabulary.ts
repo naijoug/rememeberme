@@ -303,6 +303,7 @@ export class CloudVocabulary {
           study: includeStudy ? {
             scope: `${this.boot}:${this.generation}`, events: entry.events, senses: entry.preferences?.senses ?? {},
             linked: entry.preferences?.linked ?? [], pinned: entry.preferences?.pinned,
+            sentences: entry.preferences?.sentences,
           } : undefined,
           currentDefinition: state.outbox.filter(item => item.operation.entryId === entry.id
             && ['create', 'seed', 'edit', 'legacyMerge'].includes(item.operation.kind))

@@ -26,6 +26,14 @@ Reveal each answer, then choose **还没想起** or **想起来了**. The summar
 - **每日提醒** is off by default. Enabling requests notification permission. At the selected device time the browser checks the active vocabulary and can show its due count once per local day. Click to open review. Dismissing leaves grades and future reminders alone. Other browsers and Apple devices schedule independently.
 - **字幕取词** reads nearby English words from enabled, accessible subtitle or caption tracks on the current top-level HTML video page. Choose a cue and a word before saving. Lookup can send the word online. The record keeps the sentence and a timestamped page link. Opening the link attempts to seek without starting playback. Embedded frames, custom subtitle overlays, changed video order and players that strip URL fragments may prevent capture or seeking.
 
+### Edit a learning sentence
+
+Open a word in the toolbar popup, expand one record and choose **编辑例句**. For a record without context, choose **补充例句**. Edit directly or select a passage and choose **只保留选中部分**. The two previews highlight and then mask every whole occurrence of the word. A copy needs at least one complete match and some other letters or digits. The limit is 1,000 UTF-16 units after trimming outer whitespace. Longer originals remain available for selection.
+
+**保存例句** adds a local copy below the original. The copy follows this record's meaning and source in daily review, retries and Anki exports that include sentences. Editing preserves the normal example order. Use **设为首选例句** to prioritize an older record. Search, webpage history and JSON backups keep the original text. Learning copies stay on this device in the current vocabulary. They do not sync or transfer with device-word copies.
+
+**取消** or Escape discards the draft. **恢复原句** puts the original back into the editor. **确认恢复** removes the copy and clears its preferred-example setting if the original cannot be used for cloze. A conflicting edit from another window requires reopening the editor. A failed save keeps the draft open.
+
 ## Word dictation (source update, 2026-11-08)
 
 - The vocabulary list header has a headphones button immediately before Settings,

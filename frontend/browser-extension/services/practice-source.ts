@@ -24,10 +24,14 @@ export function practiceBlock(owner: string, state: PracticeVocabulary): string 
   return null;
 }
 // Literal whole-term matching also protects apostrophes, hyphens and Unicode neighbours.
+export function wholeTermPattern(term: string) {
+  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp("(?<![\\p{L}\\p{N}'’_-])(" + escaped + ")(?![\\p{L}\\p{N}'’_-])", 'giu');
+}
+
 export function hidePracticeAnswers(text: string, answers: string[]): string {
   for (const answer of [...new Set(answers.filter(Boolean))].sort((a, b) => b.length - a.length)) {
-    const escaped = answer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}'’_-])${escaped}(?![\\p{L}\\p{N}'’_-])`, 'giu'), '____');
+    text = text.replace(wholeTermPattern(answer), '____');
   }
   return text;
 }

@@ -16,6 +16,12 @@ The top-level popup receives owner and study metadata with `GET_WORDS`. `STUDY_E
 
 `review-reminder.ts` uses an alarm, an optional notifications permission and local time and last-delivery settings. The browser notification contains the count only. Scheduling is local to the browser profile and does not claim an Apple reminder device.
 
+### Local learning sentences
+
+`SentenceEditor.vue` lives in the vocabulary popup. Its `STUDY_EDIT` request carries the encounter ID, the previous copy and the replacement text, or `null` to restore. The background checks the active scope, entry, event and expected previous copy before writing. The presentation layer and background use the same whole-term matcher and length bound. Edited and imported text render as text nodes.
+
+`preferences.sentences` is an optional map keyed by encounter ID. `review-examples.ts` prefers this copy for the selected encounter. Both Anki preview and download honor the sentence opt-in. History, search and JSON use the unchanged encounter. The regular webpage word lookup omits study preferences. Neither editing nor restoring creates an outbox operation or a review event.
+
 ### Single-article practice
 
 `WordDetail.vue` provides a popup-only action through a `WordHistory.vue` slot. The selection popup on webpages does not get this action or the full word list. `practice-selection.ts` compares complete HTTP(S) URLs locally, removing the replay suffix recognized in `video-cues.ts`. The start command adds only the clicked entry and encounter IDs to the versioned selection. It carries no page URL or sentence.

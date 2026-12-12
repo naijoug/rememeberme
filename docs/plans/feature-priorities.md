@@ -26,10 +26,15 @@
 
 页面按浏览器规范化后的 HTTP(S) 地址区分。保留查询参数和原始片段，只去掉扩展添加的视频回放标记。因此不同参数、锚点或跟踪链接可能分组。出题沿用该页的历史义项，避免把 *charge* 的「收费」带进讲「充电」的文章。详见[筛选实现](../../frontend/browser-extension/services/practice-selection.ts)和[实测范围](../../frontend/browser-extension/docs/testing.md)。
 
+## 第四轮优化（2026-12-12）
+
+**已实现学习例句编辑。** 参考 [ODH](../research/008-odh.md)，在词条的单条历史中选择「编辑例句」，可修剪长句、改正文本或补充缺失的上下文。预览会标出目标词，并展示所有整词匹配被遮住后的填空题。保留原始记录，另存本机学习副本。
+
+例如，网页上保存了段落中的导航文字和正文，可选中 *Please charge the battery.* 后点「只保留选中部分」。复习、重练和勾选原句的 Anki 词卡会使用这条副本。搜索和 JSON 备份仍用原始记录。点「恢复原句」再确认即可撤销。详见[操作说明](../../frontend/browser-extension/docs/behavior.md#edit-a-learning-sentence)和[验收结果](../../frontend/browser-extension/docs/testing.md#learning-sentence-editor-2026-12-12)。
+
 ### 后续建议
 
-1. **允许修剪过长的原句。** 参考 [ODH](../research/008-odh.md)，先在预览中标出目标词，保存可撤销的本机学习副本，保留历史快照。验收时检查误删目标词、同词多次出现和恢复原句。
-2. **验证字幕片段循环。** 参考 [asbplayer](../research/009-asbplayer.md)，先在可定位的 HTML 视频上验证字幕起止时间和播放器变化。由用户主动开始或停止循环，沿用现有站点开关。
+**验证字幕片段循环。** 参考 [asbplayer](../research/009-asbplayer.md)，先在可定位的 HTML 视频上验证字幕起止时间和播放器变化。由用户主动开始或停止循环，沿用现有站点开关。
 
 ## 首轮功能排序
 

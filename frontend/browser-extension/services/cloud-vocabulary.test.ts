@@ -94,6 +94,50 @@ function grade(view: ReviewView): ReviewMessage {
 }
 const loadReview = { type: 'REVIEW_GET' } as const;
 
+it('keeps a local learning sentence through restart, count reset and reordering without changing JSON or the account', async () => {
+  const f = fixture(), db = new VocabularyDB(crypto.randomUUID());
+  const store = new CloudVocabulary(db, f.client);
+  await store.saveWord('synthetic', definition, 'Original synthetic text.', 'https://a.test', 10);
+  const before = await store.exportData();
+  const [entry] = await store.getAllWords(true);
+  const sentence = 'Edited synthetic text.';
+  const edit = { type: 'STUDY_EDIT', entryId: entry.id!, scope: entry.study!.scope,
+    edit: { kind: 'sentence', event: entry.study!.events[0], sentence, previous: null } } as const;
+  await store.changeStudy(edit);
+  expect(await store.exportData()).toBe(before);
+  expect(JSON.stringify(await store.getWord('synthetic'))).not.toContain(sentence);
+  const reopened = new CloudVocabulary(db, f.client);
+  await reopened.resetCount('synthetic');
+  await reopened.importData(JSON.stringify(legacy));
+  const [updated] = await reopened.getAllWords(true);
+  expect(updated.study?.events[1]).toBe(edit.edit.event);
+  expect(updated.study?.sentences?.[edit.edit.event]).toBe(sentence);
+  expect((await reopened.review(loadReview)).card?.examples[0].sentence).toBe(sentence);
+  await reopened.activateAccount();
+  await expect(reopened.changeStudy(edit)).rejects.toThrow('changing vocabulary');
+  expect(JSON.stringify(await reopened.getAllWords(true))).not.toContain(sentence);
+  expect(f.calls.join('')).not.toContain(sentence);
+});
+
+it('keeps account example edits out of sync operations and review events', async () => {
+  const f = fixture(), store = new CloudVocabulary(new VocabularyDB(crypto.randomUUID()), f.client);
+  await store.activateAccount();
+  await store.saveWord('synthetic', definition, 'Original synthetic text.', 'https://a.test', 10);
+  await store.synchronize();
+  const [entry] = await store.getAllWords(true);
+  const sentence = 'My private synthetic example.';
+  const before = f.calls.length;
+  await store.changeStudy({ type: 'STUDY_EDIT', entryId: entry.id!, scope: entry.study!.scope,
+    edit: { kind: 'sentence', event: entry.study!.events[0], sentence, previous: null } });
+  expect((await store.status()).pending).toBe(0);
+  const view = await store.review(loadReview);
+  expect(view.card?.examples[0].sentence).toBe(sentence);
+  await store.review(grade(view));
+  expect(f.calls.length).toBe(before + 1);
+  expect(f.calls.join('')).not.toContain(sentence);
+  expect(await store.exportData()).not.toContain(sentence);
+});
+
 it('orders due cards before new cards and grades atomically across restarts without changing backups', async () => {
   const clock = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
   try {
