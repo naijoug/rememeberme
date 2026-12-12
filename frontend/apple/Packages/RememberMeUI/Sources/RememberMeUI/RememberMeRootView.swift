@@ -132,26 +132,7 @@ public struct RememberMeRootView: View {
             }
             .navigationSplitViewColumnWidth(min: 280, ideal: 300, max: 360)
         } detail: {
-            #if os(macOS)
-            if settings {
-                VStack(spacing: 0) {
-                    HStack {
-                        Button { settings = false } label: { Label("Back to vocabulary", systemImage: "chevron.left") }
-                            .accessibilityIdentifier("back-to-vocabulary")
-                        Spacer()
-                    }.padding(16)
-                    if let repository = model.repository {
-                        NativeSettingsView(repository: repository, account: model.account, showsDone: false, updates: updates)
-                    } else {
-                        ProgressView("Opening settings…").frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                }.navigationTitle("Settings")
-            } else {
-                vocabularyDetail
-            }
-            #else
             vocabularyDetail
-            #endif
         }
     }
     @ViewBuilder private var vocabularyDetail: some View {
@@ -205,8 +186,23 @@ public struct RememberMeRootView: View {
                 description: Text("Add a word or import an exported extension JSON. No login is needed."))
         }
     }
-    private var managedNavigation: some View {
+    @ViewBuilder private var activePage: some View {
+        #if os(macOS)
+        if settings {
+            if let repository = model.repository {
+                NativeSettingsView(repository: repository, account: model.account, showsDone: false, updates: updates,
+                    backToVocabulary: { settings = false })
+                    .navigationTitle("Settings")
+            } else {
+                ProgressView("Opening settings…").frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else { navigation }
+        #else
         navigation
+        #endif
+    }
+    private var managedNavigation: some View {
+        activePage
         #if os(macOS)
         .focusedSceneValue(\.rememberMeSettings, $settings)
         .dropDestination(for: URL.self) { urls, _ in model.acceptDroppedFiles(urls) }

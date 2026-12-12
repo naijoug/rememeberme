@@ -2,8 +2,10 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
@@ -14,7 +16,8 @@ import { app, createRuntime, MagpieTranslator, WindowLimiter, ServerDictionary, 
 const backend = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const extension = resolve(backend, '../frontend/browser-extension');
 createRequire(join(extension, 'package.json'))('fake-indexeddb/auto');
-const directory = await mkdtemp(join(tmpdir(), 'rememberme-browser-http-'));
+const nativeProbe = process.argv[2] && resolve(process.argv[2]);
+const directory = await mkdtemp(join(tmpdir(), nativeProbe ? 'rememberme-native-sync-' : 'rememberme-browser-http-'));
 const definition = { word: 'synthetic', phonetics: [], meanings: [] };
 const reviewedDefinition = { ...definition, source: 'rememberme-dict',
   meanings: [{ partOfSpeech: 'adjective', definitions: [{ definition: 'A synthetic test meaning.', glossZh: '合成测试释义',
@@ -99,16 +102,21 @@ try {
     } }] });
   await runtime.DB.prepare('INSERT INTO users(id,provider_id,login,sync_epoch,created_at) VALUES(?,?,?,?,?)')
     .bind('synthetic-user', 'synthetic-provider', 'Synthetic User', 'synthetic-epoch', 1).run();
-  const devices = [];
-  for (const name of ['A', 'B']) {
-    const module = await import(pathToFileURL(bundle).href + '?device=' + name);
+  async function registerDevice(name, accessExpiresAtMs) {
     const deviceId = 'synthetic-device-' + name, accessToken = randomBytes(32).toString('base64url'), refreshToken = randomBytes(32).toString('base64url');
     const credentials = { userId: 'synthetic-user', deviceId, accessToken, refreshToken,
-      accessExpiresAtMs: clock - 1000, refreshExpiresAtMs: clock + 86_400_000 };
+      accessExpiresAtMs, refreshExpiresAtMs: clock + 86_400_000 };
     const hash = value => createHash('sha256').update(value).digest('hex');
     await runtime.DB.prepare('INSERT INTO devices(user_id,id,name,created_at) VALUES(?,?,?,?)').bind('synthetic-user', deviceId, name, 1).run();
     await runtime.DB.prepare('INSERT INTO sessions(token_hash,user_id,device_id,refresh_hash,access_expires_at,refresh_expires_at) VALUES(?,?,?,?,?,?)')
       .bind(hash(accessToken), 'synthetic-user', deviceId, hash(refreshToken), credentials.accessExpiresAtMs, credentials.refreshExpiresAtMs).run();
+    return credentials;
+  }
+  const devices = [];
+  for (const name of ['A', 'B']) {
+    const module = await import(pathToFileURL(bundle).href + '?device=' + name);
+    const credentials = await registerDevice(name, clock - 1000);
+    const { deviceId } = credentials;
     module.fixtureDisk.set('local:backendConnection', { origin, credentials });
     module.fixtureDisk.set('local:words', legacy);
     const sessions = new module.VocabularyDB('synthetic-session-' + deviceId);
@@ -173,6 +181,45 @@ try {
   assert.equal(recovered.enabled, false); assert.equal(recovered.pending, 0);
   assert.equal(JSON.parse(await a.repository.exportArchive(recovered.archives[0].key))[0].count, 0);
   assert.equal((await a.repository.getWord('synthetic')).count, 2.5);
+  if (nativeProbe) {
+    await writeFile(join(directory, 'synthetic-fixture-only'), 'Local cross-client test');
+    const word = 'synthetic-shared';
+    const runProbe = promisify(execFile);
+    async function native(device, action) {
+      const config = join(directory, device, 'fixture.json');
+      if (action === 'connect-empty') {
+        const credentials = await registerDevice(device, clock + 900_000);
+        await mkdir(join(directory, device));
+        await writeFile(config, JSON.stringify({ format: 'rememberme-native-sync-fixture', origin, credentials }), { mode: 0o600 });
+      }
+      const result = await runProbe(nativeProbe, ['native-sync', config, action], { timeout: 90_000 });
+      const state = JSON.parse(result.stdout);
+      assert.equal(state.conflicts, 0);
+      return state.entries.find(entry => entry.word === word);
+    }
+    await b.repository.saveWord(word, { ...definition, word }, 'Browser private sentence', '', 1000);
+    await b.repository.synchronize();
+    for (const device of ['Mac', 'iOS']) {
+      const entry = await native(device, 'connect-empty');
+      assert.equal(entry.count, 1);
+      assert.equal(entry.historyCount, 1);
+      assert.equal(entry.privateHistoryCount, 0);
+    }
+    await native('Mac', 'record');
+    await native('Mac', 'sync');
+    const phone = await native('iOS', 'sync');
+    assert.equal(phone.count, 2);
+    await native('iOS', 'reset');
+    await native('iOS', 'sync');
+    await b.repository.synchronize();
+    const browserEntry = await b.repository.getWord(word);
+    assert.equal(browserEntry.count, 0);
+    assert.equal(browserEntry.history.length, 2);
+    const mac = await native('Mac', 'sync');
+    assert.equal(mac.count, 0);
+    assert.equal(mac.historyCount, 2);
+    console.log('Browser save, native pull/record, second native reset, browser and native readback passed.');
+  }
   await runtime.DB.prepare('UPDATE users SET sync_epoch=? WHERE id=?').bind('restored-epoch', 'synthetic-user').run();
   await assert.rejects(b.repository.synchronize(), /server was restored/);
   assert.equal((await b.repository.status()).enabled, false);

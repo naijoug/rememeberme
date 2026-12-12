@@ -149,11 +149,13 @@ export class BackendClient {
       const returned = await browser.identity.launchWebAuthFlow({ url: url.toString(), interactive: true });
       if (!returned) throw new Error('Sign-in was cancelled.');
       const result = new URL(returned);
-      if (result.origin + result.pathname !== callback || result.hash
-        || [...result.searchParams.keys()].some(key => !['state', 'code'].includes(key))
-        || result.searchParams.getAll('state').length !== 1 || result.searchParams.getAll('code').length !== 1
-        || result.searchParams.get('state') !== state
-        || !/^[A-Za-z0-9_-]{43}$/.test(result.searchParams.get('code') || '')) throw new Error('Invalid sign-in callback.');
+      if (result.origin + result.pathname !== callback || result.hash || result.username || result.password
+        || result.searchParams.size !== 2 || result.searchParams.getAll('state').length !== 1
+        || result.searchParams.get('state') !== state) throw new Error('Invalid sign-in callback.');
+      if (result.searchParams.get('error') === 'temporarily_unavailable') {
+        throw new Error('Remember Me couldn’t reach GitHub. Try signing in again.');
+      }
+      if (!/^[A-Za-z0-9_-]{43}$/.test(result.searchParams.get('code') || '')) throw new Error('Invalid sign-in callback.');
       const pair = await this.response(origin, '/api/v1/auth/exchange', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: result.searchParams.get('code'), verifier }),

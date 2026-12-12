@@ -42,7 +42,7 @@ Anonymous and account partitions are isolated in local tests. Account ownership 
 
 See [contracts](../../../contracts/README.md), [behavior](behavior.md) and [testing](testing.md). Server envelopes and Keychain/sync implementation must pass the plan's stage-four gate before account features are enabled.
 
-`LocalWordNet` reads bounded Bundle shards off the main thread, using the extension's hash and verified morphology ordering. `LookupService` uses an ephemeral URLSession without cookie/credential storage, independent deadlines/caches and cancellation-aware request coalescing. Draft request IDs protect newer selections from late results. Native resource references use the extension source assets directly; a pinned SHA-256 manifest checks source and built copies.
+`LocalWordNet` reads bounded Bundle shards off the main thread, using the extension's hash and verified morphology ordering. `LookupService` uses an ephemeral URLSession without cookie/credential storage, independent deadlines/caches and cancellation-aware request coalescing. Draft request IDs protect newer selections from late results. Native resource references point to `backend/resources/dictionaries/wordnet`; a pinned SHA-256 manifest checks source and built copies.
 
 `ReminderSettings` schedules nonrepeating UserNotifications for up to seven upcoming local dates. The pure date planner handles DST; the platform layer checks authorization, rebuilds requests from the local review queue, and cancels obsolete requests with generation-specific identifiers. UI-test store sessions skip notification requests and scheduling. No background task is required or promised for precise delivery. Actual system delivery/tap behavior remains platform acceptance work.
 

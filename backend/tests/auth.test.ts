@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, it, expect } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, it, expect, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { network } from './network';
 import { account, request, create, send } from './helpers';
@@ -81,6 +81,28 @@ describe('native code exchange and device sessions', () => {
       expect((await request('/api/v1/auth/refresh', undefined, 'POST', { refreshToken: pair.refreshToken })).status).toBe(401);
     }
     expect(await env.DB.prepare('SELECT count(*) AS n FROM sessions WHERE user_id=? AND revoked_at IS NULL').bind(user.userId).first('n')).toBe(0);
+  });
+  it('retries a connect timeout once and never repeats a POST after an ambiguous failure', async () => {
+    const transport = vi.spyOn(globalThis, 'fetch');
+    try {
+      const timeout = new TypeError('connect failed', { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } });
+      transport.mockRejectedValueOnce(timeout).mockResolvedValueOnce(Response.json({ ok: true }));
+      expect(await providerJSON('https://github.com/login/oauth/access_token', { method: 'POST' })).toEqual({ ok: true });
+      expect(transport).toHaveBeenCalledTimes(2);
+      transport.mockClear().mockRejectedValueOnce(new TypeError('socket closed'));
+      await expect(providerJSON('https://github.com/login/oauth/access_token', { method: 'POST' })).rejects.toThrow('LOGIN_PROVIDER_UNAVAILABLE');
+      expect(transport).toHaveBeenCalledTimes(1);
+    } finally { transport.mockRestore(); }
+  });
+  it('returns a provider outage to the originating client without issuing a session', async () => {
+    const state = token();
+    const start = await request(`/auth/native/start?state=${state}&challenge=${token()}&callback=rememberme%3A%2F%2Fauth%2Fcallback`);
+    const providerState = new URL(start.headers.get('Location')!).searchParams.get('state');
+    const callback = await app.request(`https://api.example.test/auth/github/callback?state=${providerState}&code=fixture`,
+      { headers: { Cookie: start.headers.get('Set-Cookie')!.split(';')[0] } }, env);
+    expect(callback.status).toBe(302);
+    expect(callback.headers.get('Location')).toBe(`rememberme://auth/callback?state=${state}&error=temporarily_unavailable`);
+    expect(await env.DB.prepare('SELECT count(*) AS n FROM sessions').first('n')).toBe(0);
   });
   it('binds browser state and both PKCE challenges, then consumes one code exactly once', async () => {
     const verifier = token(), state = token(), proof = await challenge(verifier);

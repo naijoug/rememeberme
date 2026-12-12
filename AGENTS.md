@@ -23,7 +23,7 @@
 
 - Preserve existing vocabulary and JSON import/export compatibility. A count reset retains history, so count need not equal history length.
 - Treat imported data and webpage text as untrusted text. Highlight with text nodes; only HTTP(S) history URLs are navigable.
-- Vocabulary is stored locally. Packaged English dictionary hits stay local; Chinese translation requests and online English fallbacks send the selected word to external APIs. Do not describe the extension as fully offline or exports as free of sensitive data.
+- Vocabulary is stored locally. The extension can use cached definitions and translations. Online lookup sends the selected word to the backend. Native Apple clients also bundle WordNet. Do not describe the extension as fully offline or exports as free of sensitive data.
 - Keep user-facing deletion confirmation. That product requirement does not require approval for editing code or disposable test fixtures.
 - Distinguish observed implementation from intended behavior. Record unresolved differences instead of silently treating either code or an old plan as the product decision.
 
@@ -44,6 +44,7 @@
 - Continue authorized local edits and checks through completion. Current automated tests use disposable mocks with no production access; fix failures caused by the change and rerun affected checks without repeated approval.
 - Match verification to the change using the extension's verification guide above. Do not run every browser or add tests for prose-only edits. Expand checks when shared contracts change or failures justify it.
 - This checkout supports automatic local Chrome feedback via `npm run local:start` / `local:status` (see `docs/local-feedback.md` in the extension). When an already-running local service is in use, let it rebuild source edits and check for build errors; do not edit generated output, reinstall the extension, or start a second watcher. Do not claim the browser loaded an update solely because the build succeeded.
+- For Apple client iterations, rebuild and launch the affected local app with `frontend/apple/scripts/local-run.py mac` or `ios`. An active `mac --watch` session rebuilds and relaunches on source edits. For shared sync changes, run the mixed-client HTTP check in `frontend/apple/docs/testing.md`.
 - Finish when the requested scope is implemented, relevant checks pass, and affected current docs are updated. Report what changed, what was tested and any unverified behavior; do not claim a browser check from a mocked test.
 - Follow explicit user scope over repository workflow preferences. Use existing authorization for external actions; prepare a reviewable result before asking for missing authorization. Never substitute real vocabulary for test fixtures.
 

@@ -14,9 +14,11 @@ rememberme/
 └── backend/    # Node/Hono/SQLite API for Tencent Lighthouse
 ```
 
-The browser extension lives in `frontend/browser-extension/`. It contains its own dependencies, tests, configuration and generated output. Native macOS/iOS targets and shared Swift packages exist under `frontend/apple/`, with local features and explicit account ownership/sync controls; complete release acceptance remains in progress. The unified API under `backend/` now runs Node/SQLite on Tencent Lighthouse with verified live isolated Hermes translation and configured GitHub login credentials. Both clients have authenticated translation and explicit account sync paths. Public access is blocked by Tencent domain filing; exact extension callbacks and installed Mac/browser acceptance remain pending. The full website remains planned.
+The browser extension lives in `frontend/browser-extension/`. The macOS and iOS apps share SwiftUI and Core Data, and all three clients synchronize account vocabulary through the Node/SQLite service. Sign in with the same GitHub account on each device. New account words synchronize automatically while sync is enabled. Copying words saved before sign-in requires a preview and confirmation. See the [installed Mac/Chrome round trip](backend/docs/verification/2026-10-26-sync-recheck.md).
 
-See the [project architecture](docs/architecture.md) for runtime/data flows, directory responsibilities and the boundary between implemented features and plans. Extension vocabulary uses account-partitioned IndexedDB while retaining the old local storage snapshot; native clients retain their independent Core Data store. Cloud upload requires explicit account copy/import and sync enablement. In the extension, packaged English hits stay local, while connected Chinese lookups go through the authenticated backend to private Hermes; disconnected Chinese lookups use MyMemory. Online English fallbacks send the selected word to the dictionary provider.
+For local iteration, run `frontend/apple/scripts/local-run.py mac --watch` and `frontend/apple/scripts/local-run.py ios` from the repository root. The [Apple guide](frontend/apple/README.md#local-iteration) includes physical iPhone signing and install instructions.
+
+The extension keeps account-partitioned IndexedDB storage and caches dictionary results. Uncached English and Chinese lookups use the backend public dictionary and fallback routes. Native apps bundle WordNet. See the [project architecture](docs/architecture.md).
 
 ## Browser Extension Commands
 

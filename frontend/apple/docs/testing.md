@@ -9,6 +9,20 @@ builds accept all three sources; old installed builds require an update.
 
 Use Xcode 16/Swift 6 or later. Node commands use the extension's `.nvmrc` (currently 22.22.3). Package tests use synthetic fixtures and disposable SQLite stores; no production accounts, real vocabulary or live dictionary requests are involved.
 
+## Browser and Apple sync
+
+Use the Node version in `.nvmrc` and install each Node package with `npm ci` in `backend/` and `frontend/browser-extension/`. From the repository root run:
+
+```sh
+swift build --package-path frontend/apple/Packages/RememberMeCore --product RememberMeProbe
+cd backend
+npm run build
+npm run test:browser -- ../frontend/apple/Packages/RememberMeCore/.build/debug/RememberMeProbe
+npm run test:native -- ../frontend/apple/Packages/RememberMeCore/.build/debug/RememberMeProbe
+```
+
+Passing the Swift probe to `test:browser` adds a round trip through one disposable Node/SQLite account. The extension repository saves a word, two independent native stores pull it, one records another encounter and the other resets the count. Both the browser and first native store must converge to zero with both encounters retained. This exercises the shared Apple sync implementation and extension code over loopback HTTP. Browser storage is simulated. Hosted OAuth, simulator UI and physical-device installation have separate checks.
+
 ## Contracts and disk tests
 
 From the repository root:
@@ -160,6 +174,6 @@ The targeted iOS UI case `testOriginalSentenceReviewHidesMeaningUntilRevealAndPr
 
 ## Inline macOS settings
 
-`testMacSettingsStaysInVocabularyWindow` uses the existing disposable interrupted-import fixture and its synthetic `original` word. It checks the sidebar entry, Account/General/Privacy/Updates content, unchanged window count and no settings sheet, return to the selected word, Command-comma routing, and selecting the same word to leave Settings. Run this targeted Mac UI case for navigation changes; build both app targets because the root/settings views are shared.
+`testMacSettingsStaysInVocabularyWindow` uses the existing disposable interrupted-import fixture and its synthetic `original` word. It checks the sidebar entry, Account/General/Privacy/Updates content, unchanged window count and no settings sheet, return to the selected word, Command-comma routing, and the absence of vocabulary search while Settings is open. Run this targeted Mac UI case for navigation changes; build both app targets because the root/settings views are shared.
 
 The [2026-10-27 verification record](verification/2026-10-27-inline-settings.md) records passing Mac navigation UI assertions and both builds, the captured window, and the subsequent warning fix and local installation. The follow-up Mac run has no runtime warnings; the iPad add/relaunch/reset/delete regression also passed.
