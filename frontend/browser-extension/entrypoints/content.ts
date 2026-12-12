@@ -6,6 +6,8 @@ import { requestDefinition, requestTranslation } from '~/services/lookup-client'
 import { isTranslation } from '~/services/definition-utils';
 import { watchTheme } from '~/services/theme';
 import { watchSiteAccess } from '~/services/site-settings';
+import { reviewHighlights } from '~/services/review-highlights';
+import { installVideoCapture } from '~/services/video-content';
 import { selectionPosition } from '~/services/popup-position';
 import { isEnglishWord } from '~/services/word-utils';
 import type { Definition, Position, WordEntry } from '~/types';
@@ -42,6 +44,7 @@ export default defineContentScript({
   matches: ['<all_urls>'],
   main(ctx) {
     context = ctx;
+    const stopVideo = installVideoCapture();
     console.log('Vocabulary Counter content script loaded');
     ctx.addEventListener(document, 'pointerdown', event => {
       pointerStartedInside = isInsidePopup(event);
@@ -58,12 +61,18 @@ export default defineContentScript({
     ctx.addEventListener(document, 'pointercancel', () => { pointerStartedInside = false; }, { capture: true });
     ctx.addEventListener(document, 'keydown', event => { if (event.key === 'Escape' && (state.visible || pendingSelection)) hidePopup(); });
     const stopTheme = watchTheme(theme => { state.theme = theme.resolved; });
+    const highlights = reviewHighlights();
     const stopSite = watchSiteAccess(access => {
       siteEnabled = access.enabled;
       if (!siteEnabled) hidePopup();
+      highlights.setAccess(access);
     });
     const onMessage = (message: any, _sender: unknown, sendResponse: (response: unknown) => void) => {
       if (ctx.isInvalid) return false;
+      if (message?.type === 'REVIEW_WORDS_CHANGED') {
+        void highlights.refresh();
+        return false;
+      }
       if (message?.type === 'EXTRACT_CONTEXT') {
         if (!siteEnabled) { sendResponse({ success: false, error: 'Remember Me is disabled on this website.' }); return true; }
         const selection = window.getSelection();
@@ -76,6 +85,7 @@ export default defineContentScript({
     };
     browser.runtime.onMessage.addListener(onMessage);
     ctx.onInvalidated(() => {
+      stopVideo();
       lookupVersion++;
       popupVersion++;
       activeLookup?.abort();
@@ -84,6 +94,7 @@ export default defineContentScript({
       pointerStartedInside = false;
       stopTheme();
       stopSite();
+      highlights.dispose();
       siteEnabled = false;
       popupApp?.unmount();
       popupApp = null;

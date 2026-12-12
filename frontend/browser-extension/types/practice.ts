@@ -17,6 +17,7 @@ export interface PracticeAttempt {
 }
 export interface PracticeSession {
   id: string; owner: string; epoch: string | null; mode: PracticeMode;
+  filtered?: boolean;
   words: PracticeWord[]; queue: PracticeTurn[]; attempts: PracticeAttempt[]; invalidated: number;
 }
 export interface PracticeRecord {
@@ -35,13 +36,15 @@ export interface PracticeView {
   available: { copy: number; recall: number; excluded: number };
   session: null | {
     id: string; mode: PracticeMode; completed: boolean; invalidated: number;
+    filteredIds?: string[];
     current: null | { turnId: string; activationId: string; round: number; prompt: string; meaning?: string; source: string; word?: string; started: boolean; hinted: boolean; interrupted: boolean };
     last: null | { word: string; correct: boolean; skipped: boolean };
     summary: PracticeSummary;
   };
 }
+export type PracticeEntryVersion = [createdAt: number, updatedAt: number, historyLength: number];
 export type PracticeAction =
-  | { kind: 'start'; mode: PracticeMode; replace: boolean; entryIds?: string[] }
+  | { kind: 'start'; mode: PracticeMode; replace: boolean; entryIds?: string[]; entryVersions?: PracticeEntryVersion[] }
   | { kind: 'answer'; turnId: string; answer: string; assisted: boolean; skipped: boolean; elapsedMs: number; mistakes?: number; advance?: boolean }
   | { kind: 'reveal'; turnId: string }
   | { kind: 'resume'; sessionId: string }

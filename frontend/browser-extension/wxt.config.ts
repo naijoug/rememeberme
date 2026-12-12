@@ -19,6 +19,7 @@ export default defineConfig({
     description: 'Look up English words as you read and keep a local vocabulary history of the words you forget.',
     // Static content scripts handle selection; no temporary activeTab grant is needed.
     permissions: ['storage', 'contextMenus', ...(ACCOUNT_SYNC_ENABLED ? ['identity', 'alarms'] : [])],
+    optional_permissions: ['notifications'],
     host_permissions: ['<all_urls>'],
   },
 });

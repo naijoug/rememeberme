@@ -1,5 +1,14 @@
 # Remember Me browser extension
 
+## Review and practice (current source)
+
+- Open **今日复习** to review due words, or **原句填空** to recall a word from a saved sentence. Reveal the answer and grade it to update the schedule. In Settings, enable **每日提醒** to receive a daily due count on this browser. Notifications require permission.
+- Search by word, sentence or source hostname. Use **筛选练习** to practice the results, today's saves or words from one site. **导出 Anki** previews a text export that omits sentences and URLs unless you select them.
+- In word details, choose **本句义项** or **设为首选例句** to customize the review card. Confirm a related form to compare the two histories. These choices stay in the current local vocabulary. They leave the original definitions, counts and JSON backup format intact.
+- Enable **Highlight due words** per site to mark the first occurrence of due words. **字幕取词** reads nearby captions from enabled HTML video text tracks on the current top-level page. Save a word, then open its history link to seek back on supported players. The saved sentence and URL can contain private information.
+
+See the [feature plan](../../docs/plans/feature-priorities.md), [behavior](docs/behavior.md) and [verification guide](docs/testing.md).
+
 ## 0.1.10
 
 Automatic lookups skip editable drafts and form fields. The Remember Me context menu provides an explicit lookup action for supported selections. An upgrade migrates existing device sessions into extension-origin IndexedDB. Word lookup and saved vocabulary remain available when the optional explanation provider is busy.
@@ -121,7 +130,7 @@ use the new deployment record for current host acceptance.
 
 Select an English word to see a Chinese translation and English definitions, and record when you forget it. The toolbar popup provides vocabulary history, sorting, deletion, count reset and JSON backup/import. The extension uses WXT, Vue 3 and TypeScript.
 
-Vocabulary is stored locally in account-partitioned IndexedDB; old `local:words` snapshots and legacy JSON remain retained. Selecting a word first checks the bounded query cache, then the server entry API backed by the reviewed 15,434-spelling bilingual catalog, WordNet and IPA. No API-address input or login is required. Uncached lookups send the word to the service; only missing fields use the existing public fallbacks. Chinese misses use Magpie `group/translator` with MyMemory fallback. Only the selected word is sent. Lookup and account sync use the canonical Tencent HTTPS origin. Neither address appears in the UI. **Settings → Account / Synchronization** provides optional GitHub login that automatically enables account sync and displays account words. Sync can be paused without hiding those words. Device words saved before sign-in require a separate reviewed copy; translation never enables vocabulary upload. Exports retain local contexts/source URLs. See [architecture](docs/architecture.md) and [privacy](docs/dictionary.md).
+Vocabulary is stored locally in account-partitioned IndexedDB; old `local:words` snapshots and legacy JSON remain retained. Selecting a word first checks the bounded query cache, then the server entry API backed by the reviewed 15,434-spelling bilingual catalog, WordNet and IPA. No API-address input or login is required. Uncached lookups send the word to the service; only missing fields use the existing public fallbacks. Chinese misses use Magpie `group/translator` with MyMemory fallback. Only the selected word is sent. Lookup and account sync use the canonical service endpoint. Neither address appears in the UI. **Settings → Account / Synchronization** provides optional GitHub login that automatically enables account sync and displays account words. Sync can be paused without hiding those words. Device words saved before sign-in require a separate reviewed copy; translation never enables vocabulary upload. Exports retain local contexts/source URLs. See [architecture](docs/architecture.md) and [privacy](docs/dictionary.md).
 
 ## Setup
 

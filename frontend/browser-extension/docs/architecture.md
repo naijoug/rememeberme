@@ -6,6 +6,14 @@ The top-level popup sends `REVIEW_GET` and `REVIEW_ANSWER`. The background order
 
 Device schedules live alongside the entry, outside the exported word value. Account reviews use the server's daily admissions plus unique pending first grades and enqueue a versioned `review-v1` event. Pending entries wait for sync. Definitive stale-grade and daily-limit rejections remove that grade, adjust dependent version estimates and pull the latest account state. Transport failures retain the same frozen request. Review events contain no sentence or source URL.
 
+## Study preferences, page access and reminders
+
+The top-level popup receives owner and study metadata with `GET_WORDS`. `STUDY_EDIT` checks the active scope before changing local preferences on the entry. Sense and example choices use encounter IDs, and confirmed form links use entry IDs. These preferences stay outside the JSON word value, sync payloads and copies into an account. Review and Anki share the same example selection. Filtered practice passes sampled IDs and entry versions to the existing owner-scoped practice transaction.
+
+`SITE_DUE_WORDS` checks the top frame, tab, hostname and opt-in before and after reading due spellings. The isolated content script marks matches using an overlay in a closed shadow root. It does not rewrite article text. Highlighting can reveal study interests to anyone seeing the screen. `VIDEO_CUES` reads nearby captions on demand. `VIDEO_SAVE` checks the active tab and site policy on both sides of lookup and uses the captured owner's writer.
+
+`review-reminder.ts` uses an alarm, an optional notifications permission and local time and last-delivery settings. The browser notification contains the count only. Scheduling is local to the browser profile and does not claim an Apple reminder device.
+
 ## Local word dictation (source update, 2026-11-08)
 
 `entrypoints/practice/main.ts` mounts `components/practice/PracticeApp.vue` as

@@ -31,6 +31,9 @@ export interface HistoryRecord {
  * Word entry with count and history
  */
 export interface WordEntry {
+  /** Device-only metadata projected for the vocabulary popup. */
+  owner?: string;
+  study?: StudyDetails;
   /** Account lifecycle identity and current definition are presentation metadata. */
   id?: string;
   currentDefinition?: Definition;
@@ -40,6 +43,14 @@ export interface WordEntry {
   history: HistoryRecord[];
   createdAt: number;
   updatedAt: number;
+}
+
+export interface StudyDetails {
+  scope: string;
+  events: string[];
+  pinned?: string;
+  senses: Record<string, string>;
+  linked: string[];
 }
 
 /**

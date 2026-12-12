@@ -26,19 +26,37 @@ import { backendClient } from '~/services/backend-client';
 import { handleCloudMessage } from '~/services/cloud-messages';
 import { handlePracticeMessage } from '~/services/practice-handler';
 import { parseReviewRequest } from '~/services/review-handler';
+import { parseStudyCommand } from '~/services/study';
+import { startReminders } from '~/services/review-reminder';
+import { handleVideoMessage } from '~/services/video-handler';
 import { handleBackgroundRequest } from '~/services/background-handler';
 import { reconnectLocalPage, startLocalFeedback } from '~/services/local-feedback';
 import { contextMenuStatus } from '~/services/context-menu-status';
 import type { BackgroundResponse } from '~/types';
 import { ACCOUNT_SYNC_ENABLED } from '~/config/backend';
-import { siteSettings, SITE_SETTINGS_KEY } from '~/services/site-settings';
+import { siteHostname, siteSettings, SITE_SETTINGS_KEY } from '~/services/site-settings';
 import { checkPageSitePolicy, handleSiteMessage, senderPageURL } from '~/services/site-messages';
 
 export default defineBackground(() => {
   if (ACCOUNT_SYNC_ENABLED) {
     void backendClient.current().catch(() => console.warn('Account storage initialization will be retried.'));
   }
-  storageService.onPracticeChange(() => { void browser.runtime.sendMessage({ type: 'PRACTICE_CHANGED' }).catch(() => {}); });
+  startReminders(async () => (await storageService.review({ type: 'REVIEW_GET' })).dueCount);
+  let highlightRefresh: ReturnType<typeof setTimeout> | undefined;
+  async function refreshHighlights() {
+    const { highlightHosts } = await siteSettings.read();
+    if (!highlightHosts?.length) return;
+    const tabs = await browser.tabs.query({ active: true });
+    for (const tab of tabs) {
+      if (tab.id == null || !highlightHosts.includes(siteHostname(tab.url) ?? '')) continue;
+      void browser.tabs.sendMessage(tab.id, { type: 'REVIEW_WORDS_CHANGED' }, { frameId: 0 }).catch(() => {});
+    }
+  }
+  storageService.onPracticeChange(() => {
+    void browser.runtime.sendMessage({ type: 'PRACTICE_CHANGED' }).catch(() => {});
+    if (highlightRefresh) clearTimeout(highlightRefresh);
+    highlightRefresh = setTimeout(() => void refreshHighlights().catch(() => {}), 180);
+  });
   storage.watch(EXPLANATION_CONSENT_KEY, value => { if (!explanationConsent(value)) contextExplanationService.clear(); });
   browser.runtime.onConnect.addListener(port => {
     handleLookupPort(port, {
@@ -68,7 +86,11 @@ export default defineBackground(() => {
   });
   const synchronize = () => { if (ACCOUNT_SYNC_ENABLED) void storageService.synchronize().catch(() => {}); };
   if (ACCOUNT_SYNC_ENABLED) {
-    browser.alarms.onAlarm.addListener(alarm => { if (alarm.name === 'rememberme-sync') synchronize(); });
+    browser.alarms.onAlarm.addListener(alarm => {
+      if (alarm.name !== 'rememberme-sync') return;
+      synchronize();
+      void refreshHighlights().catch(() => {});
+    });
     browser.alarms.create('rememberme-sync', { periodInMinutes: 1 });
     browser.runtime.onStartup.addListener(synchronize);
   }
@@ -125,7 +147,22 @@ export default defineBackground(() => {
         await checkPageSitePolicy({ type: 'GET_DEFINITION' }, _sender, siteSettings, browser.tabs, browser.runtime.getURL(''));
         return { success: true, data: await serverLookup.catalog() } as const;
       }
-      const review = parseReviewRequest(message, _sender, browser.runtime.getURL('/popup.html'));
+      const popup = browser.runtime.getURL('/popup.html');
+      const video = await handleVideoMessage(message, _sender);
+      if (video) {
+        if (video.success) synchronize();
+        return video;
+      }
+      if (message && typeof message === 'object' && 'type' in message && message.type === 'GET_WORDS'
+        && _sender.url?.split(/[?#]/)[0] === popup && !_sender.frameId) {
+        return { success: true as const, data: await storageService.getAllWords(true) };
+      }
+      const study = parseStudyCommand(message, _sender.url, _sender.frameId, popup);
+      if (study) {
+        await storageService.changeStudy(study);
+        return { success: true as const, data: null };
+      }
+      const review = parseReviewRequest(message, _sender, popup);
       if (review) return { success: true as const, data: await storageService.review(review) };
       const practiceReply = await handlePracticeMessage(message, _sender, browser.runtime.getURL(''), storageService);
       if (practiceReply) return practiceReply;
@@ -137,7 +174,7 @@ export default defineBackground(() => {
         if (!message.enabled) contextExplanationService.clear();
         return { success: true, data: null } as const;
       }
-      const siteReply = await handleSiteMessage(message, _sender, siteSettings, browser.tabs, browser.runtime.getURL(''));
+      const siteReply = await handleSiteMessage(message, _sender, siteSettings, browser.tabs, browser.runtime.getURL(''), () => storageService.dueWords());
       if (siteReply) return siteReply;
       const cloudMessage = typeof message === 'object' && message !== null && 'type' in message
         && typeof message.type === 'string' && message.type.startsWith('CLOUD_');

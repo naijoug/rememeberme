@@ -2,6 +2,11 @@
 import { onMounted, onUnmounted, ref } from 'vue';
 import VocabularyPanel from '~/components/VocabularyPanel.vue';
 import TodayReview from '~/components/review/TodayReview.vue';
+import AnkiExport from '~/components/AnkiExport.vue';
+import FilteredPractice from '~/components/practice/FilteredPractice.vue';
+import VideoCapture from '~/components/video/VideoCapture.vue';
+import ReminderSettings from '~/components/review/ReminderSettings.vue';
+import type { StudyEdit } from '~/services/study';
 import CloudConnection from '~/components/CloudConnection.vue';
 import SiteSettings from '~/components/SiteSettings.vue';
 import ExplanationSettings from '~/components/ExplanationSettings.vue';
@@ -83,6 +88,15 @@ async function openPractice() {
   try { await browser.tabs.create({ url: browser.runtime.getURL('/practice.html') }); }
   catch { error.value = 'Could not open typing practice. Please try again.'; }
 }
+async function updateStudy(entry: WordEntry, edit: StudyEdit) {
+  if (!entry.study || !entry.id || busy.value) return;
+  await mutate(async () => {
+    const reply = await browser.runtime.sendMessage({
+      type: 'STUDY_EDIT', scope: entry.study!.scope, entryId: entry.id, edit,
+    });
+    if (!reply?.success) throw new Error(reply?.error || 'Reopen the vocabulary and try again.');
+  });
+}
 async function exportData() {
   if (busy.value) return;
   error.value = '';
@@ -108,10 +122,23 @@ async function exportData() {
     @delete="mutate(() => storageClient.deleteWord($event))"
     @reset="mutate(() => storageClient.resetCount($event))"
     @import="mutate(() => storageClient.importData($event), 'Data imported successfully!')"
-    @practice="openPractice"
+    @practice="openPractice" @study="updateStudy"
   >
     <template v-if="ACCOUNT_SYNC_ENABLED" #account="{ showVocabulary }"><CloudConnection :data-theme="theme.resolved" @changed="loadWords" @view-words="showVocabulary" /></template>
     <template #review><TodayReview /></template>
-    <template #websites><SiteSettings /><ExplanationSettings v-if="CONTEXT_EXPLANATION_ENABLED" /></template>
+    <template #tools="{ results }">
+      <div class="study-tools">
+        <FilteredPractice v-if="words.length" :words="results" :owner="words[0]?.owner ?? ''" />
+        <AnkiExport v-if="words.length" :words="results" />
+        <VideoCapture @saved="loadWords(false)" />
+      </div>
+    </template>
+    <template #websites><SiteSettings /><ReminderSettings /><ExplanationSettings v-if="CONTEXT_EXPLANATION_ENABLED" /></template>
   </VocabularyPanel>
 </template>
+
+<style>
+.study-tools { display: flex; align-items: center; justify-content: space-between; padding: 0 22px; gap: 8px; }
+.study-tools > button { min-height: 32px; font-size: 13px; }
+.vocabulary-counter:has(.study-tools dialog[open]) { min-height: 510px; }
+</style>
