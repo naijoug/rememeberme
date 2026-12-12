@@ -2,6 +2,7 @@
 export type PracticeMode = 'copy' | 'recall';
 export interface PracticeWord {
   id: string; word: string; prompt: string; source: string; fingerprint: string;
+  encounterId?: string;
   /** Read-only presentation; omitted from the durable question snapshot. */
   meaning?: string;
 }
@@ -37,14 +38,16 @@ export interface PracticeView {
   session: null | {
     id: string; mode: PracticeMode; completed: boolean; invalidated: number;
     filteredIds?: string[];
+    article?: boolean;
     current: null | { turnId: string; activationId: string; round: number; prompt: string; meaning?: string; source: string; word?: string; started: boolean; hinted: boolean; interrupted: boolean };
     last: null | { word: string; correct: boolean; skipped: boolean };
     summary: PracticeSummary;
   };
 }
 export type PracticeEntryVersion = [createdAt: number, updatedAt: number, historyLength: number];
+export interface PracticeArticle { entryId: string; eventId: string }
 export type PracticeAction =
-  | { kind: 'start'; mode: PracticeMode; replace: boolean; entryIds?: string[]; entryVersions?: PracticeEntryVersion[] }
+  | { kind: 'start'; mode: PracticeMode; replace: boolean; entryIds?: string[]; entryVersions?: PracticeEntryVersion[]; article?: PracticeArticle }
   | { kind: 'answer'; turnId: string; answer: string; assisted: boolean; skipped: boolean; elapsedMs: number; mistakes?: number; advance?: boolean }
   | { kind: 'reveal'; turnId: string }
   | { kind: 'resume'; sessionId: string }

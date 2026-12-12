@@ -34,6 +34,7 @@ const records = computed(() => {
     <HistoryItem v-for="item in records" :key="item.record.timestamp + ':' + item.number"
       :record="item.record" :word="word" :record-number="item.number" :show-definition="true"
       :match="item.matched ? match : undefined">
+      <slot name="record-actions" :record="item.record" :event="item.event" />
       <div v-if="study && item.event && (item.choices.length || item.canPin)" class="study-options">
         <label v-if="item.choices.length">本句义项
           <select :value="study.senses[item.event] || ''"

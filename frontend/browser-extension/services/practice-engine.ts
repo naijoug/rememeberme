@@ -4,7 +4,8 @@ export const MAX_PRACTICE_WORDS = 10;
 export const asciiLower = (text: string) => text.replace(/[A-Z]/g, letter => letter.toLowerCase());
 export function newPracticeSession(owner: string, epoch: string | null, mode: PracticeMode, candidates: PracticeWord[], random = Math.random): PracticeSession {
   const pool = candidates
-    .map(({ id, word, prompt, source, fingerprint }) => ({ id, word, prompt, source, fingerprint }));
+    .map(({ id, word, prompt, source, fingerprint, encounterId }) =>
+      ({ id, word, prompt, source, fingerprint, ...(encounterId ? { encounterId } : {}) }));
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   const words = pool.slice(0, MAX_PRACTICE_WORDS);
   if (!words.length) throw new Error('No eligible words are available. Save a word or import a backup first.');

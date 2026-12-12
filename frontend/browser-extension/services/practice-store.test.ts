@@ -40,6 +40,54 @@ it('rejects empty, duplicate, oversized or malformed selections before storage',
     expect(() => parsePracticeMessage({ ...start(view), action: { kind: 'start', mode: 'copy', replace: false, ...data } })).toThrow('Invalid');
   }
 });
+
+it('uses the clicked article sense, retains it on restart and mode switch, and rejects stale or mixed records', async () => {
+  const { repo, db, client } = fixture();
+  const page = 'https://reading.test/view?article=1';
+  const other = 'https://reading.test/view?article=2';
+  const charge = { word: 'charge', phonetics: [], meanings: [
+    { partOfSpeech: 'verb', definitions: [{ definition: 'ask a fee' }, { definition: 'supply power' }] },
+  ] };
+  await repo.saveWord('charge', charge, 'Please charge this battery.', page, 1);
+  await repo.saveWord('charge', charge, 'They charge a fee.', other, 2);
+  const entries = await repo.getAllWords(true);
+  const entry = entries.find(w => w.word === 'charge')!;
+  const article = { entryId: entry.id!, eventId: entry.study!.events[0] };
+  await repo.changeStudy({ type: 'STUDY_EDIT', scope: entry.study!.scope, entryId: entry.id!,
+    edit: { kind: 'sense', event: article.eventId, meaning: 'supply power' } });
+  const before = await repo.exportData();
+  const action: PracticeAction = { kind: 'start', mode: 'copy', replace: false, article,
+    entryIds: [entry.id!], entryVersions: [practiceEntryVersion(entry)] };
+  const startArticle = command(await get(repo), action);
+  const first = await repo.practice(startArticle);
+  expect(first.session?.current).toMatchObject({ meaning: 'supply power', source: 'article', started: false });
+  const stored = await db.read<PracticeRecord>(practiceKey('anonymous'));
+  expect(JSON.stringify([first, stored, startArticle])).not.toMatch(/reading\.test|battery|ask a fee|article=1/);
+  const reopened = new CloudVocabulary(db, client as unknown as BackendClient);
+  const restored = await get(reopened);
+  expect(restored.session?.current?.meaning).toBe('supply power');
+  const changed = await reopened.practice(command(restored,
+    { kind: 'start', mode: 'recall', replace: true, entryIds: [entry.id!] }));
+  expect(changed.session?.current?.meaning).toBe('supply power');
+  for (const target of [{ ...article, eventId: 'deleted' }, article]) {
+    await expect(reopened.practice(command(changed, { ...action, replace: true, article: target,
+      entryIds: [entries[0].id!], entryVersions: [practiceEntryVersion(entries[0])] }))).rejects.toThrow('来源记录');
+  }
+  expect((await get(reopened)).session).toEqual(changed.session);
+  expect(await reopened.exportData()).toBe(before);
+  expect(client.request).not.toHaveBeenCalled();
+});
+
+it('requires a versioned selection and opaque IDs for article starts', async () => {
+  const { repo } = fixture(), view = await get(repo);
+  const article = { entryId: 'anchor', eventId: 'event' };
+  const action = { kind: 'start', mode: 'copy', replace: false, entryIds: ['word'], entryVersions: [[1, 1, 1]], article };
+  expect(parsePracticeMessage({ ...start(view), action })).toMatchObject({ action });
+  for (const invalid of [{ article: null }, { article: { ...article, url: 'https://private.test/' } },
+    { article: { ...article, eventId: '' } }, { entryVersions: undefined }]) {
+    expect(() => parsePracticeMessage({ ...start(view), action: { ...action, ...invalid } })).toThrow('Invalid');
+  }
+});
 it('commits a practice receipt and cursor exactly once while preserving vocabulary JSON/outbox', async () => {
   const { repo, db, client } = fixture();
   const before = await repo.exportData(), partition = await db.read('anonymous');

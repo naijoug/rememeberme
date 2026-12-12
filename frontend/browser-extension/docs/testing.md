@@ -1,5 +1,13 @@
 # Verification and browser checklist
 
+## Single-article practice (2026-12-12)
+
+Run `npm test -- services/practice components/practice services/video-content components/VocabularySearch` and `npm run compile`. Check that changing the account or source, or supplying a mixed selection, cannot overwrite an existing round. Include old practice data, duplicate saves, zero counts, URL queries and fragment routes, timestamped captions, mode changes, cached translations and missing meanings.
+
+In a disposable profile, import two synthetic articles from the same host. Give one word a different meaning in each. Search for a sentence that matches just that word. Expand its record and choose **只练这篇**. Verify the full set of eligible words on that page, the selected meaning and the absence of unrelated words. Cancel replacement, then confirm it. Finish the second group, select **再练本组** and compare JSON exports.
+
+Node 22.22.3 passed all 545 tests in 64 files, type checking, the Chrome build and directory integrity. Chromium 153 exercised the two article groups, deduplication, zero counts, replay markers, unsafe source exclusion, both modes, replacement, typing, repeat and unchanged JSON using synthetic records. Local captures and logs are in `.qa/article-practice/`. The checks did not use a live account or verify audible speech or the everyday Chrome profile.
+
 ## Daily review and search (2026-12-12)
 
 ### Second pass and matched Anki export

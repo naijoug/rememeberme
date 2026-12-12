@@ -25,8 +25,11 @@ export function parsePracticeMessage(value: unknown): PracticeMessage {
     case 'clear': valid = exact(a, ['kind']); break;
     case 'resume': valid = exact(a, ['kind', 'sessionId']) && id(a.sessionId); break;
     case 'reveal': valid = exact(a, ['kind', 'turnId']) && id(a.turnId); break;
-    case 'start': valid = exact(a, ['kind', 'mode', 'replace', 'entryIds', 'entryVersions'])
+    case 'start': valid = exact(a, ['kind', 'mode', 'replace', 'entryIds', 'entryVersions', 'article'])
       && (a.mode === 'copy' || a.mode === 'recall') && typeof a.replace === 'boolean'
+      && (a.article === undefined || (Array.isArray(a.entryVersions) && !!a.article && typeof a.article === 'object'
+        && 'entryId' in a.article && 'eventId' in a.article && exact(a.article, ['entryId', 'eventId'])
+        && id(a.article.entryId) && id(a.article.eventId)))
       && validSelection(a.entryIds, a.entryVersions); break;
     case 'answer': valid = exact(a, ['kind', 'turnId', 'answer', 'assisted', 'skipped', 'elapsedMs', 'mistakes', 'advance']) && id(a.turnId)
       && typeof a.answer === 'string' && a.answer.length <= 500 && typeof a.assisted === 'boolean' && typeof a.skipped === 'boolean'

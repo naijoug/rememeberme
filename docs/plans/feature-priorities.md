@@ -20,11 +20,16 @@
 
 [浏览器使用说明](../../frontend/browser-extension/docs/behavior.md) · [验证范围](../../frontend/browser-extension/docs/testing.md)
 
+## 第三轮优化（2026-12-12）
+
+**已实现「只练这篇」。** 借鉴 [LinguaCafe](../research/010-linguacafe.md) 的按章节取题。浏览器用户从词条中展开一条保存记录，即可在当前词库中按这篇文章组题。即使搜索只命中了一个词，也会找到同页的其他词。重复保存的词只抽一次，每轮最多 10 个。跟写和听写都可用，完成后可以再练本组。
+
+页面按浏览器规范化后的 HTTP(S) 地址区分。保留查询参数和原始片段，只去掉扩展添加的视频回放标记。因此不同参数、锚点或跟踪链接可能分组。出题沿用该页的历史义项，避免把 *charge* 的「收费」带进讲「充电」的文章。详见[筛选实现](../../frontend/browser-extension/services/practice-selection.ts)和[实测范围](../../frontend/browser-extension/docs/testing.md)。
+
 ### 后续建议
 
-1. **优先支持按单篇文章练习。** [LinguaCafe](../research/010-linguacafe.md) 支持按章节取题。目前[筛选练习](../../frontend/browser-extension/services/practice-selection.ts)把同一主机名的记录放在一起。下一步可从一条历史进入「只练这篇」，用同一网站的两篇文章验证不混题。先明确查询参数和视频时间点怎样影响页面识别。
-2. **允许修剪过长的原句。** 参考 [ODH](../research/008-odh.md)，先在预览中标出目标词，保存可撤销的本机学习副本，保留历史快照。验收时检查误删目标词、同词多次出现和恢复原句。
-3. **验证字幕片段循环。** 参考 [asbplayer](../research/009-asbplayer.md)，先在可定位的 HTML 视频上验证字幕起止时间和播放器变化。由用户主动开始或停止循环，沿用现有站点开关。
+1. **允许修剪过长的原句。** 参考 [ODH](../research/008-odh.md)，先在预览中标出目标词，保存可撤销的本机学习副本，保留历史快照。验收时检查误删目标词、同词多次出现和恢复原句。
+2. **验证字幕片段循环。** 参考 [asbplayer](../research/009-asbplayer.md)，先在可定位的 HTML 视频上验证字幕起止时间和播放器变化。由用户主动开始或停止循环，沿用现有站点开关。
 
 ## 首轮功能排序
 
