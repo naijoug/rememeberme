@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue';
 import VocabularyPanel from '~/components/VocabularyPanel.vue';
+import TodayReview from '~/components/review/TodayReview.vue';
 import CloudConnection from '~/components/CloudConnection.vue';
 import SiteSettings from '~/components/SiteSettings.vue';
 import ExplanationSettings from '~/components/ExplanationSettings.vue';
@@ -110,6 +111,7 @@ async function exportData() {
     @practice="openPractice"
   >
     <template v-if="ACCOUNT_SYNC_ENABLED" #account="{ showVocabulary }"><CloudConnection :data-theme="theme.resolved" @changed="loadWords" @view-words="showVocabulary" /></template>
+    <template #review><TodayReview /></template>
     <template #websites><SiteSettings /><ExplanationSettings v-if="CONTEXT_EXPLANATION_ENABLED" /></template>
   </VocabularyPanel>
 </template>

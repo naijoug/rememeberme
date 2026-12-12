@@ -25,6 +25,7 @@ import { cloudVocabulary as storageService } from '~/services/cloud-vocabulary';
 import { backendClient } from '~/services/backend-client';
 import { handleCloudMessage } from '~/services/cloud-messages';
 import { handlePracticeMessage } from '~/services/practice-handler';
+import { parseReviewRequest } from '~/services/review-handler';
 import { handleBackgroundRequest } from '~/services/background-handler';
 import { reconnectLocalPage, startLocalFeedback } from '~/services/local-feedback';
 import { contextMenuStatus } from '~/services/context-menu-status';
@@ -124,6 +125,8 @@ export default defineBackground(() => {
         await checkPageSitePolicy({ type: 'GET_DEFINITION' }, _sender, siteSettings, browser.tabs, browser.runtime.getURL(''));
         return { success: true, data: await serverLookup.catalog() } as const;
       }
+      const review = parseReviewRequest(message, _sender, browser.runtime.getURL('/popup.html'));
+      if (review) return { success: true as const, data: await storageService.review(review) };
       const practiceReply = await handlePracticeMessage(message, _sender, browser.runtime.getURL(''), storageService);
       if (practiceReply) return practiceReply;
       if (message && typeof message === 'object' && 'type' in message && message.type === 'EXPLANATION_CONSENT') {

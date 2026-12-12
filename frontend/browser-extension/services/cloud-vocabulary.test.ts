@@ -5,7 +5,9 @@ import { CloudVocabulary } from './cloud-vocabulary';
 import type { BackendClient, Connection } from './backend-client';
 import { BackendError } from './backend-client';
 import { handleContextMenuClick } from './context-menu-handler';
-import { MAX_BODY_BYTES, MAX_EVENTS, parseOperation, type WireEntry } from '../../../contracts/api-v1';
+import { MAX_BODY_BYTES, MAX_EVENTS, nextReview, parseOperation, type WireEntry } from '../../../contracts/api-v1';
+import { reviewDay } from './review-queue';
+import type { ReviewView, ReviewMessage } from '~/types/review';
 const local = vi.hoisted(() => ({ values: new Map<string, unknown>() }));
 vi.mock('wxt/utils/storage', () => ({ storage: {
   getItem: async (key: string) => structuredClone(local.values.get(key) ?? null),
@@ -16,6 +18,7 @@ const legacy = [{ word: 'synthetic', count: 0.5, createdAt: 1, updatedAt: 2,
   history: [{ timestamp: 2, context: '<script>literal</script>', url: 'https://example.test/private', definition }] }];
 beforeEach(() => local.values.clear());
 function fixture() {
+  const admissions: string[] = [];
   const states = new Map<string, WireEntry>(), events = new Map<string, unknown[]>(), receipts = new Map<string, unknown>();
   const calls: string[] = []; let drop = false, dropHistory = false, expose = false, noOpHistory = false, epoch = 'synthetic-epoch';
   const connection: Connection = { origin: 'https://api.example.test', credentials: { userId: 'synthetic-user', deviceId: 'synthetic-device', accessToken: '', refreshToken: '', accessExpiresAtMs: 0, refreshExpiresAtMs: 0 } };
@@ -23,6 +26,7 @@ function fixture() {
     current: async () => connection,
     request: async (path: string, _method?: string, _body?: unknown, _epoch?: string, frozen?: string) => {
       if (path === '/api/v1/me') return { userId: connection.credentials.userId, deviceId: connection.credentials.deviceId, epoch,
+        timezone: 'Asia/Shanghai', reviewDay: reviewDay(Date.now(), 'Asia/Shanghai'), reviewAdmissionIds: admissions.slice(),
         displayName: 'synthetic-github', sourceRevision: 0, syncContext: false, syncURLs: false, syncCapabilities: ['history-order-v1', 'history-version-v1', 'explicit-lifecycles-v1', 'translation-source-v2'] };
       if (path.includes('/sync/snapshot') || path.includes('/sync/changes')) {
         const boundary = expose ? [...states.values()].reduce((sum, entry) => sum + entry.version, 0) : 0;
@@ -43,13 +47,20 @@ function fixture() {
         const op = parseOperation(JSON.parse(frozen!));
         if (receipts.has(op.operationId)) return receipts.get(op.operationId);
         let entry = states.get(op.entryId);
-        if (entry && ['reset', 'delete', 'legacyMerge'].includes(op.kind) && op.baseVersion !== entry.version) throw new BackendError(409, 'VERSION_CONFLICT');
+        if (entry && ['reset', 'delete', 'legacyMerge', 'review'].includes(op.kind) && op.baseVersion !== entry.version) throw new BackendError(409, 'VERSION_CONFLICT');
         if (!entry) {
           entry = { id: op.entryId, word: String(op.payload.word), normalizedKey: String(op.payload.word), kind: 'word',
             count: op.payload.count as number, definition: op.payload.definition, notes: '', createdAtMs: 1, updatedAtMs: 2,
             version: 1, deleted: false, review: null, reviewVersion: 0, historyOrdering: 'retained' };
           states.set(op.entryId, entry);
         } else {
+          if (op.kind === 'review') {
+            const event = op.payload.event as { id: string; baseReviewVersion: number; answeredAtMs: number; result: string };
+            if (entry.reviewVersion !== event.baseReviewVersion) throw new BackendError(409, 'REVIEW_VERSION_CONFLICT');
+            if (!entry.review) admissions.push(event.id);
+            entry.review = nextReview(entry.review, event.result, event.answeredAtMs);
+            entry.reviewVersion++;
+          }
           if (!(op.kind === 'importHistory' && noOpHistory)) entry.version++;
           if (op.kind === 'record') {
             entry.count = (entry.count ?? 0) + 1;
@@ -73,10 +84,109 @@ function fixture() {
       throw new Error('Unexpected fixture request: ' + path);
     },
   } as unknown as BackendClient;
-  return { client, calls, states, events, connection, drop: () => { drop = true; }, dropHistory: () => { dropHistory = true; },
+  return { client, calls, states, events, admissions, connection, drop: () => { drop = true; }, dropHistory: () => { dropHistory = true; },
     expose: () => { expose = true; }, noOpHistory: () => { noOpHistory = true; },
     restore: () => { epoch = 'restored-epoch'; states.clear(); events.clear(); receipts.clear(); } };
 }
+function grade(view: ReviewView): ReviewMessage {
+  const { entryId, version } = view.card!;
+  return { type: 'REVIEW_ANSWER', entryId, version, scope: view.scope, result: 'remembered' };
+}
+const loadReview = { type: 'REVIEW_GET' } as const;
+
+it('orders due cards before new cards and grades atomically across restarts without changing backups', async () => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+  try {
+    const db = new VocabularyDB(crypto.randomUUID()), { client } = fixture();
+    const store = new CloudVocabulary(db, client);
+    await store.saveWord('charge', definition, 'They charge a fee.', 'https://fee.test', 1);
+    await store.saveWord('charge', definition, 'Please charge the battery.', 'https://example.test', 2);
+    await store.saveWord('later', definition, '', '', 2);
+    const before = await store.exportData();
+    const first = await store.review(loadReview);
+    expect(first.card?.examples[0].masked).toBe('Please ____ the battery.');
+    const answer = grade(first);
+    const results = await Promise.allSettled([store.review(answer), store.review(answer)]);
+    expect(results.map(r => r.status)).toEqual(['fulfilled', 'rejected']);
+    expect(await store.exportData()).toBe(before);
+    const second = new CloudVocabulary(db, client);
+    const next = await second.review(loadReview);
+    expect(next.card?.word).toBe('later');
+    expect(next.nextDueAt).toBe(Date.now() + 86_400_000);
+    clock.mockReturnValue(next.nextDueAt!);
+    await second.resetCount('charge');
+    const due = await second.review(loadReview);
+    expect(due).toMatchObject({ dueCount: 1, newCount: 1, card: { word: 'charge', version: 1, isNew: false } });
+    expect(due.card?.examples).toHaveLength(2);
+    expect(due.card?.examples[0].masked).toBe('They ____ a fee.');
+    await expect(second.review(answer)).rejects.toThrow('queue changed');
+    expect((await second.review(grade(due))).nextDueAt).toBe(Date.now() + 3 * 86_400_000);
+  } finally { clock.mockRestore(); }
+});
+
+it('limits new cards to twenty per day even if an admitted word is deleted', async () => {
+  const store = new CloudVocabulary(new VocabularyDB(crypto.randomUUID()), fixture().client);
+  await store.importData(JSON.stringify(Array.from({ length: 21 }, (_, i) => ({ ...legacy[0], word: 'item' + String.fromCharCode(97 + i) }))));
+  let view = await store.review(loadReview);
+  const firstId = view.card!.entryId;
+  for (let n = 20; n; n--) {
+    expect(view.newCount).toBe(n);
+    view = await store.review(grade(view));
+  }
+  await store.deleteWord(firstId);
+  expect((await store.review(loadReview)).card).toBeUndefined();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * 86_400_000);
+  try {
+    expect(await store.review(loadReview)).toMatchObject({ dueCount: 19, newCount: 1, card: { isNew: false } });
+  } finally { clock.mockRestore(); }
+});
+
+it('uses server admissions, owner scope and a frozen grade after a lost acknowledgment', async () => {
+  const f = fixture(), store = new CloudVocabulary(new VocabularyDB(crypto.randomUUID()), f.client);
+  await store.importData(JSON.stringify(legacy));
+  const local = await store.review(loadReview);
+  f.admissions.push(...Array.from({ length: 19 }, (_, i) => 'seen-' + i));
+  await store.activateAccount();
+  await store.saveWord('alpha', definition, 'An alpha example.', 'https://example.test', 1);
+  await store.saveWord('beta', definition, '', '', 2);
+  await store.synchronize();
+  await expect(store.review(grade(local))).rejects.toThrow('queue changed');
+  const view = await store.review(loadReview);
+  expect(view.newCount).toBe(1);
+  f.drop();
+  await expect(store.review(grade(view))).rejects.toThrow('lost');
+  const frozen = f.calls.at(-1)!;
+  expect(frozen).not.toContain('example.test');
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31_000);
+  try {
+    await store.synchronize();
+    expect(f.calls.at(-1)).toBe(frozen);
+    expect(f.admissions).toHaveLength(20);
+    expect(f.states.get(view.card!.entryId)?.reviewVersion).toBe(1);
+    expect((await store.review(loadReview)).newCount).toBe(0);
+    expect((await store.status()).pending).toBe(0);
+  } finally { clock.mockRestore(); }
+});
+
+it('refreshes a grade already submitted on another device and allows further sync', async () => {
+  const f = fixture(), store = new CloudVocabulary(new VocabularyDB(crypto.randomUUID()), f.client);
+  await store.activateAccount();
+  await store.saveWord('synthetic', definition, '', '');
+  await store.synchronize();
+  const view = await store.review(loadReview);
+  const remote = f.states.get(view.card!.entryId)!;
+  remote.review = nextReview(null, 'forgot', Date.now());
+  remote.version++;
+  remote.reviewVersion++;
+  f.expose();
+  await expect(store.review(grade(view))).rejects.toThrow('Review changed');
+  expect(await store.status()).toMatchObject({ enabled: true, conflicts: 0, pending: 0 });
+  expect((await store.review(loadReview)).nextDueAt).toBe(remote.review.dueAtMs);
+  await store.resetCount('synthetic');
+  await store.synchronize();
+  expect(remote.count).toBe(0);
+  expect(remote.reviewVersion).toBe(1);
+});
 it('retries initialization on the same repository after a transient read failure', async () => {
   local.values.set('local:words', legacy);
   const database = new VocabularyDB('fixture-' + crypto.randomUUID());

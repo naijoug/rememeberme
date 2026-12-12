@@ -1,5 +1,11 @@
 # Verification and browser checklist
 
+## Daily review and search (2026-12-12)
+
+Run `npm test -- services/review services/cloud-vocabulary.test.ts components/review components/VocabularySearch.test.ts entrypoints/popup/App.test.ts` and `npm run compile`. The tests cover queue order, daily limits, scope and version checks, retries of frozen requests, simulated concurrent grades, safe cloze rendering and original record numbers for search hits beyond the first ten.
+
+Use a disposable extension profile with synthetic records for two meanings of one word and another word missing its context. Check both review modes, switching examples, missing-context fallback, explicit grading, reopening the popup and unchanged local JSON exports. Search by sentence and domain, open a hit and check toolbar position, back navigation and dark mode. Cross-device acceptance requires a separate account test.
+
 ## Server dictionary candidate 0.1.8
 
 Run the backend dictionary-assets and gateway/bridge tests plus its typecheck, build and extracted-release check. The data tests compare every approved entry, all 146,548 exact IPA spellings and all six category memberships. Extension `server-lookup.test.ts` exercises disk persistence, count/byte eviction, per-field age/version preservation, negative expiry, partial failures, cancellation and shared requests. Other tests retain legacy readers solely as conversion regressions against backend resources; they no longer demonstrate packaged runtime dictionaries.
@@ -164,7 +170,7 @@ Mark each case **Not run**, **Pass**, **Fail**, or **Blocked**, with evidence. T
 | Right-click on a page without a receiving script, or navigate away during lookup | Connection checked before lookup; feedback mode retries page connection once; toolbar fallback preserves the original failure or completed-save result |
 | Open the toolbar popup, sort, open a word, reset, cancel deletion, confirm deletion | Display and stored data agree; reset preserves history and cancel preserves the word |
 | Load over 100 fixture words, open a long history, go back and scroll to the final word | Detail scroll does not affect virtual rows; list position restores on back and the last word is reachable |
-| Switch Light / Dark using the toolbar header sun/moon button | Toolbar and open page card update consistently; the choice persists without changing vocabulary; no footer theme selector appears |
+| Open Settings and switch Theme between Light and Dark | Toolbar and open page card update consistently and the choice persists without changing vocabulary |
 | Stop both online responses for a word absent from the local index | Within the source-specific deadline (10 seconds English, 22 seconds Chinese) the loading UI becomes a retryable error; the counter can still record the selected word/context |
 | Delete a word after scrolling deep into a large vocabulary list | Confirmation covers the viewport; cancel preserves the entry and confirm deletes it |
 | Export fixtures, import into an empty disposable profile | Counts and history survive the round trip |

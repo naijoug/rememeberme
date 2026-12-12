@@ -1,5 +1,11 @@
 # Extension architecture and data boundaries
 
+## Daily review (2026-12-12)
+
+The top-level popup sends `REVIEW_GET` and `REVIEW_ANSWER`. The background orders the active partition by due time and then new-word creation time. It projects one card with bounded sentence excerpts. The popup supplies its scope, entry ID, review version and grade. The background verifies the current queue head in the same IndexedDB transaction as the grade. The shared practice invalidation also refreshes open review cards.
+
+Device schedules live alongside the entry, outside the exported word value. Account reviews use the server's daily admissions plus unique pending first grades and enqueue a versioned `review-v1` event. Pending entries wait for sync. Definitive stale-grade and daily-limit rejections remove that grade, adjust dependent version estimates and pull the latest account state. Transport failures retain the same frozen request. Review events contain no sentence or source URL.
+
 ## Local word dictation (source update, 2026-11-08)
 
 `entrypoints/practice/main.ts` mounts `components/practice/PracticeApp.vue` as
@@ -163,7 +169,7 @@ Context-menu requests capture a queued writer for the selected partition/generat
 | --- | --- | --- |
 | IndexedDB `rememberme-vocabulary-v2` / `partitions` | Background `cloud-vocabulary.ts` | Anonymous/account entries, durable outbox/checkpoints, private recovery copies |
 | `local:words` | Retained old extension snapshot | Not overwritten during migration; selected vocabulary exports stay a plain array |
-| `local:backendConnection` | Background `backend-client.ts` | Origin-scoped device access/refresh credentials; excluded from exports |
+| Extension-origin session IndexedDB | Background `backend-client.ts`, migrated from `local:backendConnection` | Origin-scoped device access/refresh credentials; excluded from exports |
 | IndexedDB `rememberme-lookup-cache-v1` | Background `lookup-cache.ts` | At most 5,000 words / 20 MiB serialized payloads; per-field age/version; old translation DB read-only; excluded from export |
 | `local:translationCache` | Retained translation-cache migration source | Current public-v3/plain anonymous entries imported once; retained unchanged for rollback |
 | `local:appearance` | Shared `theme.ts`, written by popup | System / Light / Dark preference, excluded from export |
@@ -174,7 +180,7 @@ The page reads only its selected word through `GET_WORD`. The counter locks sync
 
 The host page cannot traverse the closed shadow root through `host.shadowRoot`, which matters now that prior encounter sentences and URLs may be rendered there. The extension keeps its shadow reference privately. Test code captures roots in a disposable fixture; no debug reference is exposed to webpages. This is a DOM encapsulation measure, not a claim of protection from browser developer tools or other privileged extensions.
 
-- IndexedDB `partitions` contains each anonymous/account aggregate and durable queue. WXT local storage retains the original `local:words` array and separate credentials/cache/theme; the current aggregate has no per-word index.
+- IndexedDB `partitions` contains each anonymous/account aggregate and durable queue. WXT local storage retains the original `local:words` array and separate cache/theme settings; the current aggregate has no per-word index.
 - Words are trimmed and lowercased for saving/importing. Each entry contains its independent count, history, creation time and update time. Timestamps are milliseconds since the Unix epoch.
 - Saving increments count and appends history. Reset retains history. Preserve both fields independently when changing data formats.
 - Export is a plain JSON array with no version envelope. Existing backups must continue to import unless a requested migration defines compatibility and recovery.
@@ -230,7 +236,7 @@ remote version or an additive acknowledgment containing unseen edits.
 
 Contexts/URLs are retained locally and omitted from outgoing operations regardless
 of another device's consent. Cloud source removal preserves these private copies.
-A server epoch change or permanent operation conflict pauses sending. Confirmed
+A server epoch change or unresolved permanent operation conflict pauses sending. Confirmed
 Archive changes and use cloud vocabulary saves the full old partition/queue and
 the fresh checkpoint in one transaction, downloads cloud state and stays paused.
 Recovery JSON exports contain vocabulary only; old requests are never replayed.
