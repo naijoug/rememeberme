@@ -126,10 +126,10 @@ async function exportData() {
   >
     <template v-if="ACCOUNT_SYNC_ENABLED" #account="{ showVocabulary }"><CloudConnection :data-theme="theme.resolved" @changed="loadWords" @view-words="showVocabulary" /></template>
     <template #review><TodayReview /></template>
-    <template #tools="{ results }">
+    <template #tools="{ results, matches }">
       <div class="study-tools">
         <FilteredPractice v-if="words.length" :words="results" :owner="words[0]?.owner ?? ''" />
-        <AnkiExport v-if="words.length" :words="results" />
+        <AnkiExport v-if="words.length" :words="results" :matches="matches" />
         <VideoCapture @saved="loadWords(false)" />
       </div>
     </template>

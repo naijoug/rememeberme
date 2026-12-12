@@ -2,6 +2,16 @@
 
 ## Daily review and search (2026-12-12)
 
+### Second pass and matched Anki export
+
+Run `npm test -- components/review services/review services/cloud-vocabulary.test.ts components/AnkiExport.test.ts services/anki.test.ts components/VocabularySearch.test.ts`. Include a lost grade response, owner change, deleted word, newly due word and late read after closing the dialog. Verify that retries leave the twenty-word admission limit, next due time, pinned example, sync operations and JSON unchanged.
+
+With a disposable profile, save two meanings for *charge*, an entry without a sentence and a third word. Grade one in each category. Retry two, check the alternate sentence and fallback, then close and reopen. Search for *battery*, opt into sentence and source and compare the downloaded card with its preview. Repeat with a hostname shared by several words and navigate the selected previews. Reopening export should reset both optional fields.
+
+The second pass was checked on Node 22.22.3 with 529 tests in 64 files, type checking, Chrome build and directory integrity. Chromium 153 loaded the build in a disposable profile. Synthetic new and due cards, light and dark layouts, Escape, retry totals, unchanged queue and JSON, matched sentence and hostname previews, and downloaded Anki text passed. Account tests used mocks. Local captures and logs are in `.qa/review-round/`. This run did not exercise a live account, Anki desktop import or the everyday Chrome profile.
+
+### Original daily review checks
+
 Run `npm test -- services/review services/cloud-vocabulary.test.ts components/review components/VocabularySearch.test.ts entrypoints/popup/App.test.ts` and `npm run compile`. The tests cover queue order, daily limits, scope and version checks, retries of frozen requests, simulated concurrent grades, safe cloze rendering and original record numbers for search hits beyond the first ten.
 
 Use a disposable extension profile with synthetic records for two meanings of one word and another word missing its context. Check both review modes, switching examples, missing-context fallback, explicit grading, reopening the popup and unchanged local JSON exports. Search by sentence and domain, open a hit and check toolbar position, back navigation and dark mode. Cross-device acceptance requires a separate account test.

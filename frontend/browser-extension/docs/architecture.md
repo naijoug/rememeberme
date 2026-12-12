@@ -2,13 +2,15 @@
 
 ## Daily review (2026-12-12)
 
-The top-level popup sends `REVIEW_GET` and `REVIEW_ANSWER`. The background orders the active partition by due time and then new-word creation time. It projects one card with bounded sentence excerpts. The popup supplies its scope, entry ID, review version and grade. The background verifies the current queue head in the same IndexedDB transaction as the grade. The shared practice invalidation also refreshes open review cards.
+The top-level popup sends `REVIEW_GET` and `REVIEW_ANSWER` for scheduled review. The background orders the active partition by due time and then new-word creation time. It projects the next scheduled card with bounded sentence excerpts. The popup supplies its scope, entry ID, review version and grade. The background verifies the current queue head in the same IndexedDB transaction as the grade. The shared practice invalidation also refreshes open review cards.
+
+The optional second pass keeps tallies and a queue of scope, entry ID and expected post-grade version in dialog memory. The top-level popup sends `REVIEW_RETRY` for one such reference. The background can return a separate `retryCard` only for a scheduled, non-pending, still-current entry in that scope with no due cards ahead. This read performs no writes or synchronization. Second-pass responses update only the dialog tallies. An uncertain grade is reconciled without adding a retry.
 
 Device schedules live alongside the entry, outside the exported word value. Account reviews use the server's daily admissions plus unique pending first grades and enqueue a versioned `review-v1` event. Pending entries wait for sync. Definitive stale-grade and daily-limit rejections remove that grade, adjust dependent version estimates and pull the latest account state. Transport failures retain the same frozen request. Review events contain no sentence or source URL.
 
 ## Study preferences, page access and reminders
 
-The top-level popup receives owner and study metadata with `GET_WORDS`. `STUDY_EDIT` checks the active scope before changing local preferences on the entry. Sense and example choices use encounter IDs, and confirmed form links use entry IDs. These preferences stay outside the JSON word value, sync payloads and copies into an account. Review and Anki share the same example selection. Filtered practice passes sampled IDs and entry versions to the existing owner-scoped practice transaction.
+The top-level popup receives owner and study metadata with `GET_WORDS`. `STUDY_EDIT` checks the active scope before changing local preferences on the entry. Sense and example choices use encounter IDs, and confirmed form links use entry IDs. These preferences stay outside the JSON word value, sync payloads and copies into an account. Anki normally uses the review example selector. For a history match the popup passes the matched record index to both preview and download, bypassing the pin and twenty-record window. Filtered practice passes sampled IDs and entry versions to the existing owner-scoped practice transaction.
 
 `SITE_DUE_WORDS` checks the top frame, tab, hostname and opt-in before and after reading due spellings. The isolated content script marks matches using an overlay in a closed shadow root. It does not rewrite article text. Highlighting can reveal study interests to anyone seeing the screen. `VIDEO_CUES` reads nearby captions on demand. `VIDEO_SAVE` checks the active tab and site policy on both sides of lookup and uses the captured owner's writer.
 

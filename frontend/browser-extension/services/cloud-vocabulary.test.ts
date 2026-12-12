@@ -124,6 +124,56 @@ it('orders due cards before new cards and grades atomically across restarts with
   } finally { clock.mockRestore(); }
 });
 
+it('reopens the next example without changing admission, schedule, preferred example or backup', async () => {
+  const store = new CloudVocabulary(new VocabularyDB(crypto.randomUUID()), fixture().client);
+  await store.saveWord('charge', definition, 'They charge a fee.', 'https://fee.test', 1);
+  await store.saveWord('charge', definition, 'Please charge the battery.', 'https://power.test', 2);
+  const [entry] = await store.getAllWords(true);
+  await store.changeStudy({ type: 'STUDY_EDIT', scope: entry.study!.scope, entryId: entry.id!,
+    edit: { kind: 'pin', event: entry.study!.events[0], enabled: true } });
+  const first = await store.review(loadReview);
+  expect(first.card?.examples[0].sentence).toBe('They charge a fee.');
+  const retry = { type: 'REVIEW_RETRY', scope: first.scope, entryId: entry.id!, version: 1 } as const;
+  expect((await store.review(retry)).retryCard).toBeUndefined();
+  const before = await store.exportData();
+  const after = await store.review({ ...retry, type: 'REVIEW_ANSWER', result: 'forgot', version: 0 });
+  const second = await store.review(retry);
+  expect(second.retryCard?.examples[0].sentence).toBe('Please charge the battery.');
+  expect(second.retryCard?.examples[1].sentence).toBe('They charge a fee.');
+  expect(await store.review(retry)).toEqual(second);
+  expect(await store.review(loadReview)).toEqual(after);
+  expect(await store.exportData()).toEqual(before);
+  expect((await store.getAllWords(true))[0].study?.pinned).toBe(entry.study!.events[0]);
+  for (const patch of [{ scope: 'other' }, { version: 2 }, { entryId: 'gone' }]) {
+    expect((await store.review({ ...retry, ...patch })).retryCard).toBeUndefined();
+  }
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(after.nextDueAt!);
+  try {
+    const due = await store.review(retry);
+    expect(due.retryCard).toBeUndefined();
+    expect(due.card?.examples[0].sentence).toBe('They charge a fee.');
+  } finally { clock.mockRestore(); }
+  await store.deleteWord('charge');
+  expect((await store.review(retry)).retryCard).toBeUndefined();
+});
+
+it('reads only synced retry cards and sends no extra operation or admission', async () => {
+  const f = fixture(), store = new CloudVocabulary(new VocabularyDB(crypto.randomUUID()), f.client);
+  await store.activateAccount();
+  await store.saveWord('synthetic', definition, 'A synthetic example.', '');
+  await store.synchronize();
+  const first = await store.review(loadReview);
+  const retry = { type: 'REVIEW_RETRY', scope: first.scope, entryId: first.card!.entryId, version: 1 } as const;
+  await store.review({ ...retry, type: 'REVIEW_ANSWER', version: 0, result: 'fuzzy' });
+  const count = f.calls.length;
+  expect((await store.review(retry)).retryCard?.word).toBe('synthetic');
+  expect(f.calls).toHaveLength(count);
+  expect(f.admissions).toHaveLength(1);
+  expect(f.states.get(retry.entryId)?.reviewVersion).toBe(1);
+  await store.setEnabled(false);
+  expect((await store.review(retry)).retryCard).toBeUndefined();
+});
+
 it('limits new cards to twenty per day even if an admitted word is deleted', async () => {
   const store = new CloudVocabulary(new VocabularyDB(crypto.randomUUID()), fixture().client);
   await store.importData(JSON.stringify(Array.from({ length: 21 }, (_, i) => ({ ...legacy[0], word: 'item' + String.fromCharCode(97 + i) }))));
@@ -132,6 +182,11 @@ it('limits new cards to twenty per day even if an admitted word is deleted', asy
   for (let n = 20; n; n--) {
     expect(view.newCount).toBe(n);
     view = await store.review(grade(view));
+    if (n === 20) {
+      const retry = await store.review({ type: 'REVIEW_RETRY', scope: view.scope, entryId: firstId, version: 1 });
+      expect(retry.newCount).toBe(19);
+      expect(retry.retryCard?.entryId).toBe(firstId);
+    }
   }
   await store.deleteWord(firstId);
   expect((await store.review(loadReview)).card).toBeUndefined();

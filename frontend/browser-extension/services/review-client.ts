@@ -1,5 +1,5 @@
 import type { BackgroundResponse } from '~/types';
-import type { ReviewGrade, ReviewMessage, ReviewView } from '~/types/review';
+import type { ReviewGrade, ReviewMessage, ReviewRetry, ReviewView } from '~/types/review';
 
 async function request(message: ReviewMessage): Promise<ReviewView> {
   const reply: BackgroundResponse<ReviewView> | undefined = await browser.runtime.sendMessage(message);
@@ -8,7 +8,9 @@ async function request(message: ReviewMessage): Promise<ReviewView> {
   return reply.data;
 }
 
-export function getReview() { return request({ type: 'REVIEW_GET' }); }
+export function getReview(retry?: ReviewRetry) {
+  return request(retry ? { ...retry } : { type: 'REVIEW_GET' });
+}
 
 export async function answerReview(view: ReviewView, result: ReviewGrade) {
   if (!view.card) throw new Error('This card is no longer available.');

@@ -44,6 +44,21 @@ function excerpt(context: string, word: string): string {
   return before + match[0] + after;
 }
 
+// A specific history hit may be older than the review window or only have a URL.
+export function savedExample(entry: WordEntry, index: number) {
+  const record = entry.history[index];
+  if (!record) return;
+  const word = entry.word.trim();
+  const event = entry.study?.events[index];
+  const chosen = event && entry.study && Object.hasOwn(entry.study.senses, event) ? entry.study.senses[event] : undefined;
+  return {
+    sentence: word && word.length <= 500 ? excerpt(record.context.trim(), word) : '',
+    url: sourceUrl(record.url),
+    meaning: chosen || meaningText(record.definition),
+    chosenMeaning: !!chosen,
+  };
+}
+
 export function reviewContent(entry: WordEntry): Pick<ReviewCard, 'word' | 'meaning' | 'examples'> {
   const word = entry.word.trim();
   const meaning = meaningText(entry.currentDefinition) || meaningText(entry.history.at(-1)?.definition);
@@ -58,21 +73,18 @@ export function reviewContent(entry: WordEntry): Pick<ReviewCard, 'word' | 'mean
   if (!word || word.length > 500) return { word, meaning, examples };
 
   for (const index of indices) {
-    const record = entry.history[index];
-    const event = entry.study?.events[index];
-    const chosen = event && entry.study && Object.hasOwn(entry.study.senses, event) ? entry.study.senses[event] : undefined;
-    const sentence = excerpt(record.context.trim(), word);
-    if (!sentence) continue;
+    const saved = savedExample(entry, index);
+    if (!saved?.sentence) continue;
+    const { sentence } = saved;
     const key = sentence.replace(/\s+/g, ' ').toLowerCase();
     if (seen.has(key)) continue;
     const masked = hidePracticeAnswers(sentence, [word]);
     if (masked === sentence || !/[\p{L}\p{N}]/u.test(masked)) continue;
     seen.add(key);
-    const saved = chosen || meaningText(record.definition);
     examples.push({
-      sentence, masked, url: sourceUrl(record.url),
-      meaning: saved || meaning, currentMeaning: !saved && !!meaning,
-      ...(chosen ? { chosenMeaning: true } : {}),
+      sentence, masked, url: saved.url,
+      meaning: saved.meaning || meaning, currentMeaning: !saved.meaning && !!meaning,
+      ...(saved.chosenMeaning ? { chosenMeaning: true } : {}),
     });
   }
   return { word, meaning, examples };
