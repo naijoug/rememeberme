@@ -45,8 +45,10 @@ practice API. Vocabulary commits discard invalid optional practice state and adv
 any readable revision instead of aborting unrelated vocabulary writes.
 
 The tab retains one unknown-outcome request in sessionStorage until acknowledgment
-or explicit recovery. Recovery keeps owner/ID/revision/body and rebinds the backend
-boot scope. It never replays into another owner. Receipts contain no submitted
+or explicit recovery. Recovery normally keeps owner/ID/revision/body and rebinds the backend
+boot scope. A filtered start with entry versions is an exception. If the scope has
+changed, the client clears the pending command and reads the durable round without
+replaying the selection. Recovery never replays into another owner. Receipts contain no submitted
 spelling. Commands clone action payloads before retaining/sending them, so caller
 mutations cannot alter the frozen recovery body. A damaged repair view cancels an
 unreplayable pending request before the user confirms repair. Completed rounds release
@@ -167,7 +169,7 @@ If vocabulary initialization fails, the caller receives the error. The next voca
 
 Content and popup vocabulary operations use the storage client, never direct vocabulary storage writes. The background dispatches vocabulary requests to its storage service, which is also used by the context-menu handler. A successful write response is sent only after persistence completes. Messaging failures are surfaced to the caller without retrying or falling back to local writes. A structurally valid definition can have empty `phonetics` and `meanings`; the page counter sends this empty snapshot while lookup is pending or failed. Successful provider lookup is not a prerequisite for that page save. Import validation remains in the storage service.
 
-Background-to-content messages are `EXTRACT_CONTEXT` (returns the current context) and `SHOW_NOTIFICATION` (renders a page notification). These require a reachable content script. They are separate from the dictionary request contract.
+The background sends `EXTRACT_CONTEXT` for the current context, `SHOW_NOTIFICATION` for page feedback and `REVIEW_WORDS_CHANGED` to refresh opt-in highlights. The popup sends `VIDEO_CUES` to the top frame on demand. These require a reachable content script. They are separate from the dictionary request contract.
 
 Context-menu requests capture a queued writer for the selected partition/generation before page/provider I/O, address the clicked `frameId` and capture context before waiting for the dictionary. The eventual save checks that scope inside the vocabulary queue. Switching away and back, changing account connection or publishing recovery invalidates the writer; the old request reports an error without saving into either partition. Pausing sync alone does not change the target. The local feedback build can reinject its existing content script once into that frame if connection fails, using its existing development permissions. Browser-internal pages are rejected before lookup/injection. Page notifications can fall back to the existing toolbar action/browserAction badge and title; no new manifest permissions are needed, and a notification failure does not cause a storage retry.
 
@@ -215,7 +217,7 @@ The main popup renders vocabulary directly. Current source sets `ACCOUNT_SYNC_EN
 
 Source URLs and contexts may contain sensitive information and are included in backups. History rendering must preserve text without interpreting it as HTML. Navigable source links are restricted to HTTP(S), with `noopener noreferrer` for new tabs.
 
-Current Chrome source permissions are `storage`, `contextMenus`, `identity`, `alarms`, and `<all_urls>` host access. Identity supports GitHub browser callbacks; alarms schedule sync for signed-in accounts with sync enabled. Previously accepted packages omitted identity/alarms. Static content scripts support selection across readable pages; host access also allows internal HTTPS lookup requests. The unused `activeTab` grant was removed for 0.1.0: release code does not dynamically inject scripts or read protected tab metadata. Selection is enabled broadly on pages that permit injection. Permission changes need browser validation; an all-URLs declaration does not enable browser-internal pages. See [release materials](release/README.md) for permission justifications and remaining browser checks.
+Current Chrome source permissions are `storage`, `contextMenus`, `identity`, `alarms`, and `<all_urls>` host access. Identity supports GitHub browser callbacks. Alarms schedule sync and local review reminders. The optional `notifications` permission is requested when enabling reminders. Previously accepted packages omitted identity/alarms. Static content scripts support selection across readable pages; host access also allows internal HTTPS lookup requests. Release builds use static injection. Existing host permissions allow reading tab URLs to check site policy, route highlight refreshes and verify the selected video page without an `activeTab` grant. Selection is enabled broadly on pages that permit injection. Permission changes need browser validation; an all-URLs declaration does not enable browser-internal pages. See [release materials](release/README.md) for permission justifications and remaining browser checks.
 
 ## Pronunciation runtime
 
@@ -263,9 +265,9 @@ Cloudflare receives the lookup word in transit, then the existing server/provide
 
 ## Website policy and positioning (2026-10-26)
 
-`site-settings.ts` owns `local:siteSettings` (`schemaVersion: 1`, bounded exact disabled hostnames). The background serializes writes; schema 0 is normalized in memory, and corrupt/future values remain untouched until explicit reset. Settings are separate from vocabulary, credentials and cloud synchronization.
+`site-settings.ts` owns `local:siteSettings` (`schemaVersion: 1`, up to 500 exact hostnames each in `disabledHosts` and optional `highlightHosts`). Disabling a site removes its highlight grant. The background serializes writes; schema 0 is normalized in memory, and corrupt/future values remain untouched until explicit reset. Settings are separate from vocabulary, credentials and cloud synchronization.
 
-`site-messages.ts` resolves the top-level URL with browser.tabs metadata. Only extension pages may mutate rules; the active tab ID and expected hostname are checked for a toggle. Content scripts request `SITE_ACCESS`, watch storage only to trigger policy reload, and remain inactive until access succeeds. The background separately gates GET_DEFINITION, GET_TRANSLATION, GET_PHONETICS and SAVE_WORD from page tabs. The context-menu service checks the policy before provider I/O and immediately before saving. Existing saved data and submitted writes are not deleted or rolled back by a policy change.
+`site-messages.ts` resolves the top-level URL with browser.tabs metadata. Only extension pages may mutate rules; the active tab ID and expected hostname are checked for a toggle. Content scripts request `SITE_ACCESS`, watch storage to trigger policy reload and remain inactive until access succeeds. Settings uses `SITE_SET_HIGHLIGHTS` for explicit grants. Only the authorized top frame can request `SITE_DUE_WORDS`. The background separately gates GET_DEFINITION, GET_TRANSLATION, GET_PHONETICS and SAVE_WORD from page tabs. The context-menu service checks the policy before provider I/O and immediately before saving. Existing saved data and submitted writes are not deleted or rolled back by a policy change.
 
 `popup-position.ts` computes visual viewport bounds, host coordinate conversion and release-line anchors. SelectionPopup measures a hidden fixed 100px calibration element in the same tree, coalesces viewport/scroll events with requestAnimationFrame, and disconnects geometry observers/listeners on close. Translation/scaling are covered; arbitrary rotations/perspective and physical pinch gestures are not claimed from these checks.
 
