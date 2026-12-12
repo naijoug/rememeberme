@@ -1,9 +1,8 @@
 import type { Definition, WordEntry } from '~/types';
 import type { ReviewCard } from '~/types/review';
 import { isDefinition } from './definition-utils';
-import { hidePracticeAnswers } from './practice-source';
-
-const MAX_SENTENCE = 1000;
+import { hidePracticeAnswers, wholeTermPattern } from './practice-source';
+import { MAX_SENTENCE, studySentence } from './study-sentence';
 
 export function meaningText(definition?: Definition): string {
   if (!isDefinition(definition)) return '';
@@ -30,8 +29,7 @@ function excerpt(context: string, word: string): string {
   if (context.length <= MAX_SENTENCE) return context;
   // Find the first whole match before clipping. A literal "____" in the page
   // is not a reliable marker for where hidePracticeAnswers replaced the word.
-  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = new RegExp(`(?<![\\p{L}\\p{N}'’_-])${escaped}(?![\\p{L}\\p{N}'’_-])`, 'iu').exec(context);
+  const match = wholeTermPattern(word).exec(context);
   if (!match) return '';
   const start = Math.max(0, match.index - 300);
   const end = start + MAX_SENTENCE - 2;
@@ -52,7 +50,8 @@ export function savedExample(entry: WordEntry, index: number) {
   const event = entry.study?.events[index];
   const chosen = event && entry.study && Object.hasOwn(entry.study.senses, event) ? entry.study.senses[event] : undefined;
   return {
-    sentence: word && word.length <= 500 ? excerpt(record.context.trim(), word) : '',
+    sentence: studySentence(entry.study?.sentences, event)
+      ?? (word && word.length <= 500 ? excerpt(record.context.trim(), word) : ''),
     url: sourceUrl(record.url),
     meaning: chosen || meaningText(record.definition),
     chosenMeaning: !!chosen,

@@ -18,7 +18,7 @@ const props = withDefaults(defineProps<{
 }>(), { theme: 'light', themePreference: 'system', logoUrl: '/icon/48.png' });
 const emit = defineEmits<{
   practice: [];
-  study: [word: WordEntry, edit: StudyEdit];
+  study: [word: WordEntry, edit: StudyEdit, finished?: (error: string) => void];
   delete: [word: string]; reset: [word: string]; import: [text: string]; export: [];
   'theme-change': [theme: ThemePreference]; retry: [];
 }>();
@@ -180,7 +180,8 @@ async function importFile(event: Event) {
       <div v-if="loading && !words.length" class="loading" role="status">Opening your vocabulary…</div>
       <div v-else-if="selectedEntry" class="detail-view">
         <button ref="backButton" class="back-link" :class="{ 'search-back': selectedMatch }" @click="selected = null"><NavArrowLeft width="17" height="17" aria-hidden="true" /><span>Vocabulary</span><span aria-hidden="true">/</span><span>{{ selectedEntry.word }}</span></button>
-        <WordDetail :word-entry="selectedEntry" :words="words" :match="selectedMatch" @edit="emit('study', selectedEntry!, $event)" />
+        <WordDetail :word-entry="selectedEntry" :words="words" :match="selectedMatch"
+          @edit="(edit, finished) => emit('study', selectedEntry!, edit, finished)" />
         <div class="word-actions">
           <button class="rm-text-action reset-btn" :disabled="busy" @click="emit('reset', selectedEntry.id ?? selectedEntry.word)"><Refresh width="18" height="18" aria-hidden="true" />Reset count</button>
           <button class="rm-text-action delete-btn" :disabled="busy" @click="confirmWord = selectedEntry.word"><Trash width="17" height="17" aria-hidden="true" />Delete</button>
