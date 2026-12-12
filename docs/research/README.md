@@ -1,5 +1,7 @@
 # GitHub 同类产品调研
 
+从调研结果选择下一步功能，可看 [Remember Me 功能借鉴优先级](../plans/feature-priorities.md)。建议先让浏览器用户复习到期词，再用自己保存的句子做填空。
+
 本次收录 **15 个至少有 100 stars 的公开项目**。如果只看与 Remember Me 最接近的使用场景，建议先读三篇。简约翻译展示了如何在生词本中保留原句和网址，BlueSea 会在后续页面高亮旧词，Read Frog 则把阅读笔记变成到期复习卡。[简约翻译](002-kiss-translator.md) · [BlueSea](011-bluesea.md) · [Read Frog](004-read-frog.md)
 
 ## 按 GitHub stars 排名

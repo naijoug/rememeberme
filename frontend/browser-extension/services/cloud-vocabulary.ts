@@ -6,16 +6,20 @@ import { isDefinition } from './definition-utils';
 import { applyPractice, discardCorruptPractice, practiceKey, practiceView, readPractice, reconcileRecord } from './practice-store';
 import { parsePracticeMessage } from './practice-handler';
 import type { PracticeMessage, PracticeView } from '~/types/practice';
+import type { ReviewMessage, ReviewView } from '~/types/review';
+import { answerLocalReview, reviewAdmissions, reviewDay, reviewQueue, type ReviewAdmissions, type ReviewEntry } from './review-queue';
 import { ACCOUNT_SYNC_ENABLED } from '~/config/backend';
 import type { Definition, WordEntry } from '~/types';
 import { MAX_BODY_BYTES, MAX_EVENTS, parseEntry, type WireEntry, type WireOperation, type WireEncounter, type OperationResult, type Json } from '../../../contracts/api-v1';
 
-interface Entry { id: string; value: WordEntry; events: string[]; deleted: boolean; base?: WireEntry }
+interface Entry extends ReviewEntry { events: string[] }
 interface Pending {
   operation: WireOperation; dependsOn?: string; observedVersion?: number; versionFloor?: number;
   body?: string; epoch?: string; error?: string; retryAt?: number;
+  admissionDay?: string;
 }
 interface Partition {
+  admissions?: ReviewAdmissions;
   displayName?: string;
   schema: 2; entries: Entry[]; outbox: Pending[]; enabled: boolean; epoch?: string;
   cursor: number; boundary?: number; snapshot: boolean; history: string[]; failure?: string;
@@ -24,7 +28,11 @@ interface Partition {
   archives?: { key: string; createdAt: number }[];
 }
 interface RemoteEvent { id: string; timestamp: number; definition: Definition; position: number; context?: string; url?: string }
-interface Account { userId: string; deviceId: string; displayName?: string; epoch: string; syncCapabilities: string[]; sourceRevision: number; syncContext: boolean; syncURLs: boolean }
+interface Account {
+  userId: string; deviceId: string; displayName?: string; epoch: string; syncCapabilities: string[];
+  sourceRevision: number; syncContext: boolean; syncURLs: boolean;
+  timezone?: string; reviewDay?: string; reviewAdmissionIds?: string[];
+}
 interface VocabularyScope { owner: string; generation: number }
 export interface CloudStatus {
   accountWords?: number; downloading?: boolean;
@@ -44,6 +52,34 @@ const json = (value: unknown) => value as Json;
 const fresh = (): Partition => ({ schema: 2, entries: [], outbox: [], enabled: false, cursor: 0, snapshot: true, history: [] });
 const encoder = new TextEncoder();
 const operationBytes = (operation: WireOperation) => encoder.encode(JSON.stringify(operation)).byteLength;
+const versioned = new Set(['reset', 'delete', 'legacyMerge', 'edit', 'review']);
+const reviewConflicts = new Set(['VERSION_CONFLICT', 'REVIEW_VERSION_CONFLICT', 'REVIEW_NOT_DUE', 'DAILY_NEW_LIMIT', 'ENTRY_DELETED', 'ENTRY_NOT_FOUND']);
+
+// Settle one frozen request. A no-op or rejected grade consumes no version.
+// Never rebase later writes upward across an unseen remote edit.
+function settlePending(state: Partition, item: Pending, version: number) {
+  const { operationId } = item.operation;
+  state.outbox = state.outbox.filter(value => value.operation.operationId !== operationId);
+  const descendants = new Set([operationId]);
+  const predicted = (item.observedVersion ?? 0) + 1;
+  for (const pending of state.outbox) {
+    if (!pending.dependsOn || !descendants.has(pending.dependsOn)) continue;
+    descendants.add(pending.operation.operationId);
+    if (version <= predicted) {
+      pending.observedVersion = Math.max(pending.versionFloor ?? 0, (pending.observedVersion ?? predicted) + version - predicted);
+      if (versioned.has(pending.operation.kind)) pending.operation.baseVersion = pending.observedVersion;
+    }
+    if (pending.dependsOn === operationId) delete pending.dependsOn;
+  }
+  // A change page may have arrived while this write was pending, including a tombstone.
+  const entry = state.entries.find(entry => entry.id === item.operation.entryId);
+  if (entry?.base && !state.outbox.some(value => value.operation.entryId === entry.id)) {
+    entry.value.count = entry.base.count ?? 0;
+    entry.value.word = entry.base.word;
+    entry.value.updatedAt = entry.base.updatedAtMs;
+    entry.deleted = entry.base.deleted;
+  }
+}
 function requireUploadSize(operation: WireOperation) {
   if (operationBytes(operation) > MAX_BODY_BYTES) throw new Error('This entry or history record is too large to sync. Keep it in local vocabulary or reduce its definition before copying or importing it into an account.');
 }
@@ -56,7 +92,7 @@ export class CloudVocabulary {
   private flight?: Promise<void>;
   private notice?: string;
   private previewSession = crypto.randomUUID();
-  private practiceBoot = crypto.randomUUID();
+  private boot = crypto.randomUUID();
   private practiceListeners = new Set<() => void>();
   onPracticeChange(listener: () => void) { this.practiceListeners.add(listener); return () => { this.practiceListeners.delete(listener); }; }
   private notifyPractice() { for (const listener of this.practiceListeners) { try { listener(); } catch { /* Observers cannot undo a commit. */ } } }
@@ -94,7 +130,7 @@ export class CloudVocabulary {
       ? await sha(JSON.stringify([message.owner, message.revision, message.action])) : '';
     return this.serialize(async () => {
       await this.initialize();
-      const owner = this.owner, scope = `${this.practiceBoot}:${this.generation}`;
+      const owner = this.owner, scope = `${this.boot}:${this.generation}`;
       if (message.type === 'PRACTICE_COMMAND' && (message.owner !== owner || message.scope !== scope)) throw new Error('The vocabulary or background changed. Reconnect before continuing practice.');
       const key = practiceKey(owner);
       const result = await this.database.update([owner, key], stored => {
@@ -125,6 +161,55 @@ export class CloudVocabulary {
       if (result.error) throw new Error(result.error);
       return result.view;
     });
+  }
+  async review(message: ReviewMessage): Promise<ReviewView> {
+    const view = await this.serialize(async () => {
+      await this.initialize();
+      const owner = this.owner, scope = `${this.boot}:${this.generation}`;
+      const account = owner !== 'anonymous';
+      const result = await this.database.update<ReviewView>([owner], stored => {
+        const state = stored.get(owner) as Partition;
+        if (state?.schema !== 2) throw new Error('Vocabulary is unavailable.');
+        const now = Date.now();
+        const day = reviewDay(now, state.admissions?.timezone);
+        const admissions: ReviewAdmissions = state.admissions?.day === day ? state.admissions : { day, ids: [] };
+        const queue = (): ReviewView => {
+          if (account && (!state.enabled || state.snapshot || state.boundary !== undefined || state.history.length
+            || !state.epoch || state.admissions?.day !== day || state.failure === 'SYNC_EPOCH_CHANGED')) {
+            return { scope, dueCount: 0, newCount: 0, blocked: '请先在设置中完成账号同步，再开始复习。' };
+          }
+          const pending = new Set(state.outbox.map(item => item.operation.entryId));
+          const view = reviewQueue(state.entries, scope, now, admissions, pending, account);
+          if (!view.card && pending.size) view.blocked = '部分单词正在等待同步，请稍后重新加载。';
+          return view;
+        };
+        const current = queue();
+        if (message.type === 'REVIEW_GET') return { writes: [], result: current };
+        const card = current.card;
+        if (!card || message.scope !== scope || card.entryId !== message.entryId || card.version !== message.version) {
+          throw new Error('The review queue changed. Refresh before answering.');
+        }
+        const entry = state.entries.find(item => item.id === card.entryId)!;
+        const eventId = crypto.randomUUID();
+        if (card.isNew) admissions.ids.push(eventId);
+        state.admissions = admissions;
+        if (account) {
+          this.add(state, { operationId: eventId, entryId: entry.id, kind: 'review',
+            payload: { event: { id: eventId, result: message.result, answeredAtMs: now,
+              baseReviewVersion: card.version, algorithmVersion: 'review-v1' } } });
+          if (card.isNew) state.outbox.at(-1)!.admissionDay = day;
+        } else {
+          answerLocalReview(entry, message.result, now);
+        }
+        return { writes: [[owner, state]], result: queue() };
+      });
+      if (message.type === 'REVIEW_ANSWER') this.notifyPractice();
+      return { result, sync: account && message.type === 'REVIEW_ANSWER' };
+    });
+    if (!view.sync) return view.result;
+    // Network work runs outside the repository lock. The frozen outbox owns uncertain writes.
+    await this.synchronize();
+    return this.review({ type: 'REVIEW_GET' });
   }
   private async initialize() {
     await (this.ready ??= (async () => {
@@ -161,7 +246,7 @@ export class CloudVocabulary {
     const predecessor = state.outbox.filter(item => item.operation.entryId === operation.entryId).at(-1);
     const versionFloor = predecessor?.versionFloor ?? state.entries.find(entry => entry.id === operation.entryId)?.base?.version ?? 0;
     const observedVersion = predecessor ? (predecessor.observedVersion ?? versionFloor) + 1 : versionFloor;
-    if (['reset', 'delete', 'legacyMerge', 'edit'].includes(operation.kind)) operation.baseVersion = observedVersion;
+    if (versioned.has(operation.kind)) operation.baseVersion = observedVersion;
     requireUploadSize(operation);
     state.outbox.push({ operation, observedVersion, versionFloor,
       ...(predecessor ? { dependsOn: predecessor.operation.operationId } : {}) });
@@ -467,7 +552,10 @@ export class CloudVocabulary {
   }
   async synchronize(readOnly = false): Promise<void> {
     if (this.flight) return this.flight;
-    this.flight = this.perform(readOnly).finally(() => { this.flight = undefined; });
+    this.flight = this.perform(readOnly).catch(async error => {
+      if (error instanceof ReviewConflict) await this.perform(true);
+      throw error;
+    }).finally(() => { this.flight = undefined; });
     return this.flight;
   }
   private async perform(readOnly: boolean): Promise<void> {
@@ -494,6 +582,12 @@ export class CloudVocabulary {
         throw new Error('The server was restored. Your local data and queue are retained; restore requires review.');
       }
       state.epoch = account.epoch; state.failure = undefined;
+      const admissions = reviewAdmissions(account.timezone, account.reviewDay, account.reviewAdmissionIds);
+      if (admissions) {
+        const pending = state.outbox.filter(item => item.admissionDay === admissions.day);
+        admissions.ids = [...new Set([...admissions.ids, ...pending.map(item => item.operation.operationId)])];
+      }
+      state.admissions = admissions;
       if (typeof account.displayName === 'string' && account.displayName.length > 0 && account.displayName.length <= 100) state.displayName = account.displayName;
       await this.persist(owner, state);
     });
@@ -582,7 +676,7 @@ export class CloudVocabulary {
           const item = state.outbox[0]; if (!item || item.error || (item.retryAt ?? 0) > Date.now()) return undefined;
           if (!item.body) {
             const operation = structuredClone(item.operation);
-            if (['reset', 'delete', 'legacyMerge', 'edit'].includes(operation.kind)) {
+            if (versioned.has(operation.kind)) {
               if (item.dependsOn || operation.baseVersion === undefined) throw new Error('The predecessor has not established this change’s version.');
             }
             item.body = JSON.stringify(operation); item.epoch = account.epoch;
@@ -594,6 +688,15 @@ export class CloudVocabulary {
         let result: OperationResult;
         try { result = await this.client.request<OperationResult>('/api/v1/sync/operations', 'POST', undefined, item.epoch, item.body); }
         catch (error) {
+          if (item.operation.kind === 'review' && error instanceof BackendError && reviewConflicts.has(error.code)) {
+            await this.serialize(async () => {
+              const state = await this.state(owner);
+              settlePending(state, item, item.observedVersion!);
+              delete state.admissions;
+              await this.persist(owner, state);
+            });
+            throw new ReviewConflict('Review changed on another device or the daily limit was reached. Refresh the queue.');
+          }
           await this.serialize(async () => {
             const state = await this.state(owner), current = state.outbox.find(value => value.operation.operationId === item.operation.operationId);
             if (current) {
@@ -609,20 +712,9 @@ export class CloudVocabulary {
         if (result.operationId !== item.operation.operationId || remote.id !== item.operation.entryId || result.status !== 'applied') throw new Error('Invalid operation acknowledgment.');
         await this.serialize(async () => {
           const state = await this.state(owner), entry = state.entries.find(entry => entry.id === remote.id)!;
-          state.outbox = state.outbox.filter(value => value.operation.operationId !== result.operationId); entry.base = remote;
-          const descendants = new Set([result.operationId]), predicted = (item.observedVersion ?? 0) + 1;
-          for (const pending of state.outbox) if (pending.dependsOn && descendants.has(pending.dependsOn)) {
-            descendants.add(pending.operation.operationId);
-            // Shift the entire causal chain for a no-op, never upward over unseen edits.
-            if (remote.version <= predicted) {
-              pending.observedVersion = Math.max(pending.versionFloor ?? 0, (pending.observedVersion ?? predicted) + remote.version - predicted);
-              if (['reset', 'delete', 'legacyMerge', 'edit'].includes(pending.operation.kind)) pending.operation.baseVersion = pending.observedVersion;
-            }
-            if (pending.dependsOn === result.operationId) delete pending.dependsOn;
-          }
-          if (!state.outbox.some(value => value.operation.entryId === remote.id)) {
-            entry.value.count = remote.count ?? 0; entry.value.word = remote.word; entry.value.updatedAt = remote.updatedAtMs; entry.deleted = remote.deleted;
-          }
+          // A retried operation may return a receipt older than the last change page.
+          if (!entry.base || remote.version >= entry.base.version) entry.base = remote;
+          settlePending(state, item, remote.version);
           await this.persist(owner, state);
         });
       }
@@ -636,4 +728,5 @@ export class CloudVocabulary {
     }
   }
 }
+class ReviewConflict extends Error {}
 export const cloudVocabulary = new CloudVocabulary(undefined, undefined, ACCOUNT_SYNC_ENABLED);

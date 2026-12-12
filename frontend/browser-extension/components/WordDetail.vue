@@ -2,12 +2,13 @@
 import { computed } from 'vue';
 import type { WordEntry } from '~/types';
 import WordHistory from './WordHistory.vue';
+import type { HistoryMatch } from './vocabulary-search';
 import HighlightedText from './HighlightedText.vue';
 import TranslationText from './TranslationText.vue';
 import WordPronunciation from './WordPronunciation.vue';
 import DictionaryCategoryBadges from './DictionaryCategoryBadges.vue';
 
-const props = defineProps<{ wordEntry: WordEntry }>();
+const props = defineProps<{ wordEntry: WordEntry; match?: HistoryMatch }>();
 const latestDefinition = computed(() => props.wordEntry.currentDefinition ?? props.wordEntry.history.at(-1)?.definition);
 </script>
 
@@ -35,6 +36,6 @@ const latestDefinition = computed(() => props.wordEntry.currentDefinition ?? pro
       </template>
       <p v-else class="definition-text">{{ latestDefinition?.translation ? 'No English definition saved for this word.' : 'No definition saved for this word.' }}</p>
     </div>
-    <WordHistory :word="wordEntry.word" :history="wordEntry.history" />
+    <WordHistory :word="wordEntry.word" :history="wordEntry.history" :match="match" />
   </div>
 </template>
