@@ -88,14 +88,18 @@ async function openPractice() {
   try { await browser.tabs.create({ url: browser.runtime.getURL('/practice.html') }); }
   catch { error.value = 'Could not open typing practice. Please try again.'; }
 }
-async function updateStudy(entry: WordEntry, edit: StudyEdit) {
-  if (!entry.study || !entry.id || busy.value) return;
+async function updateStudy(entry: WordEntry, edit: StudyEdit, finished?: (error: string) => void) {
+  if (!entry.study || !entry.id || busy.value) {
+    finished?.('词库正在更新，请稍后重试。');
+    return;
+  }
   await mutate(async () => {
     const reply = await browser.runtime.sendMessage({
       type: 'STUDY_EDIT', scope: entry.study!.scope, entryId: entry.id, edit,
     });
     if (!reply?.success) throw new Error(reply?.error || 'Reopen the vocabulary and try again.');
   });
+  finished?.(error.value);
 }
 async function exportData() {
   if (busy.value) return;
@@ -126,10 +130,10 @@ async function exportData() {
   >
     <template v-if="ACCOUNT_SYNC_ENABLED" #account="{ showVocabulary }"><CloudConnection :data-theme="theme.resolved" @changed="loadWords" @view-words="showVocabulary" /></template>
     <template #review><TodayReview /></template>
-    <template #tools="{ results }">
+    <template #tools="{ results, matches }">
       <div class="study-tools">
         <FilteredPractice v-if="words.length" :words="results" :owner="words[0]?.owner ?? ''" />
-        <AnkiExport v-if="words.length" :words="results" />
+        <AnkiExport v-if="words.length" :words="results" :matches="matches" />
         <VideoCapture @saved="loadWords(false)" />
       </div>
     </template>

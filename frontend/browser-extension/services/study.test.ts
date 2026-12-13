@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { ankiFile } from './anki';
 import { reviewQueue } from './review-queue';
 import { editStudy, parseStudyCommand, relatedForms, type StudyEntry, type StudyEdit } from './study';
+import { sentencePreview } from './study-sentence';
 
 const popup = 'chrome-extension://fixture/popup.html';
 function makeEntry(word: string): StudyEntry {
@@ -13,6 +14,59 @@ function makeEntry(word: string): StudyEntry {
     events: ['power', 'fee'], deleted: false };
 }
 const command = (edit: StudyEdit) => ({ type: 'STUDY_EDIT' as const, entryId: 'charge', scope: 'local', edit });
+
+it('accepts a bounded sentence edit only from the popup and rejects unusable copies', () => {
+  const entry = makeEntry('charge');
+  const edit = { kind: 'sentence', event: 'power', previous: null, sentence: 'Charge the battery.' } as const;
+  expect(parseStudyCommand(command(edit), popup, 0, popup)).toEqual(command(edit));
+  expect(() => parseStudyCommand(command(edit), 'https://example.test', 0, popup)).toThrow('popup');
+  for (const patch of [{ previous: undefined }, { sentence: 'charge ' + 'x'.repeat(994) }, { event: '' }, { sentence: 4 }]) {
+    expect(() => parseStudyCommand({ ...command(edit), edit: { ...edit, ...patch } }, popup, 0, popup)).toThrow('Invalid');
+  }
+  for (const sentence of ['', 'CHARGE!', 'charge charge', 'recharge now', 'charge-up first', 'écharge here', 'charge ' + 'a'.repeat(994)]) {
+    expect(() => editStudy([entry], command({ ...edit, sentence }))).toThrow();
+  }
+  expect(entry.preferences?.sentences).toBeUndefined();
+  expect(sentencePreview('charge ' + 'a'.repeat(993), 'charge').sentence).toHaveLength(1000);
+});
+
+it('uses the same literal whole-word matching for previews, review and Anki without changing the source', () => {
+  const entry = makeEntry('charge');
+  const original = structuredClone(entry.value);
+  const sentence = 'Charge and CHARGE. Do not recharge or charge-up.';
+  const change = { kind: 'sentence', event: 'power', previous: null, sentence } as const;
+  editStudy([entry], command(change));
+  editStudy([entry], command({ kind: 'pin', event: 'power', enabled: true }));
+  editStudy([entry], command({ kind: 'sense', event: 'power', meaning: 'supply power' }));
+  const first = () => reviewQueue([entry], 'local', 1, { day: '2026-12-12', ids: [] }, new Set(), false).card?.examples[0];
+  const preview = sentencePreview(sentence, 'charge');
+  expect(preview.masked).toBe('____ and ____. Do not recharge or charge-up.');
+  expect(first()).toMatchObject({ sentence, masked: preview.masked, meaning: 'supply power' });
+  const word = { ...entry.value, study: { ...entry.preferences!, scope: 'local', events: entry.events } };
+  expect(ankiFile([word], { sentence: false, source: false })).not.toContain(sentence);
+  expect(ankiFile([word], { sentence: true, source: false })).toContain(sentence);
+  expect(ankiFile([word], { sentence: true, source: true }, new Map([['charge', { index: 0 }]]))).toContain(sentence);
+  expect(() => editStudy([entry], command({ ...change, sentence: 'I charge it.' }))).toThrow('其他窗口');
+  editStudy([entry], command({ ...change, previous: sentence, sentence: null }));
+  expect(first()).toMatchObject({ sentence: original.history[0].context, meaning: 'supply power' });
+  expect(entry.preferences?.pinned).toBe('power');
+  expect(entry.value).toEqual(original);
+});
+
+it('restores missing context, clears an unusable pin and handles reserved event keys safely', () => {
+  const entry = makeEntry('charge');
+  entry.events[0] = '__proto__';
+  entry.value.history[0].context = '';
+  const sentence = 'I charge it.';
+  const edit = { kind: 'sentence', event: '__proto__', previous: null, sentence } as const;
+  editStudy([entry], command(edit));
+  editStudy([entry], command({ kind: 'pin', event: edit.event, enabled: true }));
+  expect(entry.preferences?.pinned).toBe(edit.event);
+  expect(Object.hasOwn(entry.preferences!.sentences!, edit.event)).toBe(true);
+  editStudy([entry], command({ ...edit, previous: sentence, sentence: null }));
+  expect(entry.preferences?.pinned).toBeUndefined();
+  expect(entry.value.history[0].context).toBe('');
+});
 
 it('restricts study changes to the top-level popup and available records and meanings', () => {
   const entry = makeEntry('charge');

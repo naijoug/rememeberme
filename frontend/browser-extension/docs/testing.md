@@ -1,6 +1,32 @@
 # Verification and browser checklist
 
+## Learning sentence editor (2026-12-12)
+
+Run `npm test -- components/SentenceEditor services/study services/review-examples services/anki services/cloud-vocabulary` and `npm run compile`. Check an older encounter after importing more records and after resetting its count. Verify that invalid input, stale vocabulary scopes, stale edits and malformed messages cannot replace the saved example.
+
+In a disposable profile, select a passage, trim it and edit it to contain two whole matches. Check that the preview masks both and excludes compounds. Pin the result, reload and search for a phrase found only in the original. Check its cloze prompt and the downloaded Anki file with the sentence option enabled. Confirm that cancel preserves the edit and restoring returns to the original. Compare JSON before and after. Try simultaneous edits in two popup tabs and adding a missing sentence.
+
+Node 22.22.3 passed 554 tests in 65 files, type checking, the Chrome build and directory integrity. Chromium 153 exercised the above popup flows, including literal markup, light and dark mode, two-tab conflict handling and unchanged JSON. Local logs and captures are in `.qa/sentence-editor/`. Account checks used mocks. Live account sync, Anki desktop import and the everyday Chrome profile were outside this run.
+
+## Single-article practice (2026-12-12)
+
+Run `npm test -- services/practice components/practice services/video-content components/VocabularySearch` and `npm run compile`. Check that changing the account or source, or supplying a mixed selection, cannot overwrite an existing round. Include old practice data, duplicate saves, zero counts, URL queries and fragment routes, timestamped captions, mode changes, cached translations and missing meanings.
+
+In a disposable profile, import two synthetic articles from the same host. Give one word a different meaning in each. Search for a sentence that matches just that word. Expand its record and choose **只练这篇**. Verify the full set of eligible words on that page, the selected meaning and the absence of unrelated words. Cancel replacement, then confirm it. Finish the second group, select **再练本组** and compare JSON exports.
+
+Node 22.22.3 passed all 545 tests in 64 files, type checking, the Chrome build and directory integrity. Chromium 153 exercised the two article groups, deduplication, zero counts, replay markers, unsafe source exclusion, both modes, replacement, typing, repeat and unchanged JSON using synthetic records. Local captures and logs are in `.qa/article-practice/`. The checks did not use a live account or verify audible speech or the everyday Chrome profile.
+
 ## Daily review and search (2026-12-12)
+
+### Second pass and matched Anki export
+
+Run `npm test -- components/review services/review services/cloud-vocabulary.test.ts components/AnkiExport.test.ts services/anki.test.ts components/VocabularySearch.test.ts`. Include a lost grade response, owner change, deleted word, newly due word and late read after closing the dialog. Verify that retries leave the twenty-word admission limit, next due time, pinned example, sync operations and JSON unchanged.
+
+With a disposable profile, save two meanings for *charge*, an entry without a sentence and a third word. Grade one in each category. Retry two, check the alternate sentence and fallback, then close and reopen. Search for *battery*, opt into sentence and source and compare the downloaded card with its preview. Repeat with a hostname shared by several words and navigate the selected previews. Reopening export should reset both optional fields.
+
+The second pass was checked on Node 22.22.3 with 529 tests in 64 files, type checking, Chrome build and directory integrity. Chromium 153 loaded the build in a disposable profile. Synthetic new and due cards, light and dark layouts, Escape, retry totals, unchanged queue and JSON, matched sentence and hostname previews, and downloaded Anki text passed. Account tests used mocks. Local captures and logs are in `.qa/review-round/`. This run did not exercise a live account, Anki desktop import or the everyday Chrome profile.
+
+### Original daily review checks
 
 Run `npm test -- services/review services/cloud-vocabulary.test.ts components/review components/VocabularySearch.test.ts entrypoints/popup/App.test.ts` and `npm run compile`. The tests cover queue order, daily limits, scope and version checks, retries of frozen requests, simulated concurrent grades, safe cloze rendering and original record numbers for search hits beyond the first ten.
 

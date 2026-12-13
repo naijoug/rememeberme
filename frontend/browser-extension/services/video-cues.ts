@@ -35,10 +35,15 @@ export function isVideoPage(page: unknown): page is string {
 
 // Keep page queries and existing fragments intact. Only consume our own terminal marker.
 const marker = /(?:^|&)rm-video=(\d{1,2})&t=(\d{1,9}(?:\.\d{1,3})?)$/;
+export function withoutReplayMarker(hash: string) {
+  const match = marker.exec(hash);
+  return match && Number(match[1]) < 16 ? hash.slice(0, match.index) : hash;
+}
+
 export function videoLink(page: string, cue: VideoCue): string {
   if (!isVideoPage(page) || !isVideoCue(cue)) throw new Error('视频地址或时间无效。');
   const url = new URL(page);
-  const hash = url.hash.slice(1).replace(marker, '');
+  const hash = withoutReplayMarker(url.hash.slice(1));
   const seconds = Math.round(cue.seconds * 1000) / 1000;
   url.hash = (hash ? hash + '&' : '') + 'rm-video=' + cue.video + '&t=' + seconds;
   return url.href;

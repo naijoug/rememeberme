@@ -5,7 +5,7 @@ import HistoryItem from './HistoryItem.vue';
 import type { HistoryMatch } from './vocabulary-search';
 import type { StudyDetails } from '~/types';
 import { senseChoices, type StudyEdit } from '~/services/study';
-import { hidePracticeAnswers } from '~/services/practice-source';
+import { canUseSentence, studySentence } from '~/services/study-sentence';
 
 const props = withDefaults(defineProps<{ word: string; history: HistoryRecord[]; heading?: boolean; match?: HistoryMatch; study?: StudyDetails }>(), { heading: true });
 defineEmits<{ edit: [value: StudyEdit] }>();
@@ -20,10 +20,10 @@ const records = computed(() => {
   return indices.map(index => {
     const record = props.history[index];
     const event = props.study?.events[index];
-    const masked = event && props.word.length <= 500 ? hidePracticeAnswers(record.context, [props.word]) : '';
+    const copy = studySentence(props.study?.sentences, event);
     return { record, number: index + 1, matched: index === props.match?.index, event,
       choices: event ? senseChoices(record.definition) : [],
-      canPin: masked !== record.context && /[\p{L}\p{N}]/u.test(masked) };
+      copy, canPin: event && canUseSentence(copy ?? record.context, props.word) };
   });
 });
 </script>
@@ -34,6 +34,8 @@ const records = computed(() => {
     <HistoryItem v-for="item in records" :key="item.record.timestamp + ':' + item.number"
       :record="item.record" :word="word" :record-number="item.number" :show-definition="true"
       :match="item.matched ? match : undefined">
+      <div v-if="item.copy" class="study-copy"><strong>学习例句</strong><p>{{ item.copy }}</p></div>
+      <slot name="record-actions" :record="item.record" :event="item.event" :copy="item.copy" />
       <div v-if="study && item.event && (item.choices.length || item.canPin)" class="study-options">
         <label v-if="item.choices.length">本句义项
           <select :value="study.senses[item.event] || ''"
@@ -54,6 +56,9 @@ const records = computed(() => {
 </template>
 
 <style scoped>
+.study-copy { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--rm-soft); overflow-wrap: anywhere; }
+.study-copy strong { font-size: 12px; font-weight: 500; color: var(--rm-primary); }
+.study-copy p { margin-top: 4px; font-size: 14px; white-space: pre-wrap; }
 .study-options { margin-top: 9px; display: grid; justify-items: start; gap: 8px; font-size: 13px; }
 .study-options label { display: flex; align-items: center; width: 100%; gap: 8px; }
 .study-options select { flex: 1; min-width: 0; padding: 5px; color: var(--rm-text); background: var(--rm-soft); border: 1px solid var(--rm-border); border-radius: 6px; }

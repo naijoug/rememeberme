@@ -18,7 +18,7 @@ const props = withDefaults(defineProps<{
 }>(), { theme: 'light', themePreference: 'system', logoUrl: '/icon/48.png' });
 const emit = defineEmits<{
   practice: [];
-  study: [word: WordEntry, edit: StudyEdit];
+  study: [word: WordEntry, edit: StudyEdit, finished?: (error: string) => void];
   delete: [word: string]; reset: [word: string]; import: [text: string]; export: [];
   'theme-change': [theme: ThemePreference]; retry: [];
 }>();
@@ -180,7 +180,8 @@ async function importFile(event: Event) {
       <div v-if="loading && !words.length" class="loading" role="status">Opening your vocabulary…</div>
       <div v-else-if="selectedEntry" class="detail-view">
         <button ref="backButton" class="back-link" :class="{ 'search-back': selectedMatch }" @click="selected = null"><NavArrowLeft width="17" height="17" aria-hidden="true" /><span>Vocabulary</span><span aria-hidden="true">/</span><span>{{ selectedEntry.word }}</span></button>
-        <WordDetail :word-entry="selectedEntry" :words="words" :match="selectedMatch" @edit="emit('study', selectedEntry!, $event)" />
+        <WordDetail :word-entry="selectedEntry" :words="words" :match="selectedMatch"
+          @edit="(edit, finished) => emit('study', selectedEntry!, edit, finished)" />
         <div class="word-actions">
           <button class="rm-text-action reset-btn" :disabled="busy" @click="emit('reset', selectedEntry.id ?? selectedEntry.word)"><Refresh width="18" height="18" aria-hidden="true" />Reset count</button>
           <button class="rm-text-action delete-btn" :disabled="busy" @click="confirmWord = selectedEntry.word"><Trash width="17" height="17" aria-hidden="true" />Delete</button>
@@ -195,7 +196,7 @@ async function importFile(event: Event) {
           </div>
         </div>
         <slot v-if="!loading" name="review" />
-        <slot v-if="!loading" name="tools" :results="displayedWords" />
+        <slot v-if="!loading" name="tools" :results="displayedWords" :matches="results.matches" />
         <WordList v-if="displayedWords.length" :words="displayedWords" :matches="results.matches" :initial-scroll-top="listScrollTop" @scroll-position="listScrollTop = $event" @select="openWord" />
         <div v-else class="empty"><h2>No matching words</h2><p>Try another word, sentence or domain.</p><button class="rm-button rm-secondary" @click="query = ''; category = ''">Clear filters</button></div>
       </template>
@@ -204,7 +205,7 @@ async function importFile(event: Event) {
         <h2>Your words start here</h2>
         <p>No words saved yet. Select an English word on a webpage, then click the bookmark counter to record it here.</p>
         <button class="rm-button rm-secondary" @click="triggerImport">Import a backup</button>
-        <slot name="tools" :results="[]" />
+        <slot name="tools" :results="[]" :matches="results.matches" />
       </div>
     </main>
     <ConfirmDelete v-if="confirmWord" :word="confirmWord" :busy="busy" @cancel="confirmWord = null" @confirm="emit('delete', selectedEntry?.id ?? confirmWord); confirmWord = null" />

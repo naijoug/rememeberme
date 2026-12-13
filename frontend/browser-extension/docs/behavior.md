@@ -8,14 +8,31 @@ Open **今日复习** from the vocabulary list. Due words come first, then **学
 
 Only **忘了 / 模糊 / 记得** schedule an answer. The first grade schedules tomorrow. Later grades restart, hold or advance through 1, 3, 7, 14 and 30 days. Closing the popup, revealing an answer, changing sentences and free dictation preserve the schedule. Grading preserves saved counts and reading history. Local schedules stay on this device, outside JSON backups and device-word copies. Synced reviews use the existing account protocol and can update the word's last-updated time.
 
+### Optional second pass
+
+After the due cards or the chosen new words, the summary shows this round's three grade counts. Choose **再练** to revisit **忘了** and **模糊** once each, in answer order. You can also finish or start available new words. The original review mode stays selected. With multiple usable sentences, the second pass advances one example even if the first example was pinned. The pin stays in place for future scheduled reviews. Missing sentences fall back to word recall.
+
+Reveal each answer, then choose **还没想起** or **想起来了**. The summary keeps these results separate from the original scores. This pass leaves the schedule, new-word allowance, encounter history and sync queue unchanged. Newly due cards take priority. Deleted, unavailable or superseded cards may be skipped. Closing review or switching vocabularies clears the round.
+
 ## Study tools (2026-12-12)
 
 - Expand a saved record to choose a meaning from that snapshot or pin a usable example. Choose **默认释义** or **取消首选例句** to undo. Confirm suggested related forms to compare their histories. Unlinking preserves both words. Counts and review schedules remain separate.
 - **筛选练习** samples up to ten eligible words from the current results. Filter by hostname or by encounters saved on the device's current calendar day. An unfinished round requires confirmation before replacement.
-- **导出 Anki** starts with all current results selected. Check the preview of the first selected card and download the tab-separated text file. Import as plain text with Front and Back fields. Sentences and URLs each require opting in and may reveal private reading material. JSON backup is separate.
+- **只练这篇** appears inside a saved record with a usable HTTP(S) address in the vocabulary popup. It considers all words in the active vocabulary, including those outside the current search or category. Repeated saves count once per entry. Resetting the count retains eligibility. Start with up to ten distinct words in either mode. Confirm before replacing an unfinished round. Use **再练本组** or Enter after completion to repeat the same remaining group.
+- Article matching uses the browser-normalized URL and keeps the scheme, port, path, query and original fragment. Remember Me removes only its own trailing video replay marker for matching. Two different links to the same article may therefore form separate groups. Addresses with embedded credentials are excluded.
+- The word you opened uses that exact record if sampled. Other words use their last matching record in history order. Each uses its chosen sense or saved definition. A missing meaning stays empty. Switching modes preserves the selected records. Choose **开始新一轮** in practice settings to return to the full vocabulary.
+- **导出 Anki** starts with all current results selected. Use **上一张** and **下一张** to check the selected cards before downloading. For a sentence or hostname match, **命中记录** identifies the same record shown by search. Its chosen sense or historical meaning, sentence and source stay together even if another example is pinned. Missing fields remain empty. Spelling matches and unfiltered words use the regular preferred example. Import the tab-separated file as plain text with Front and Back fields. Sentences and URLs each require opting in and may reveal private reading material. JSON backup is separate.
 - In Settings, **Highlight due words** applies only to the current hostname. The top-level page marks up to 100 distinct due words, once each, skipping editable and code areas. Disabling the site also revokes its highlight setting.
 - **每日提醒** is off by default. Enabling requests notification permission. At the selected device time the browser checks the active vocabulary and can show its due count once per local day. Click to open review. Dismissing leaves grades and future reminders alone. Other browsers and Apple devices schedule independently.
 - **字幕取词** reads nearby English words from enabled, accessible subtitle or caption tracks on the current top-level HTML video page. Choose a cue and a word before saving. Lookup can send the word online. The record keeps the sentence and a timestamped page link. Opening the link attempts to seek without starting playback. Embedded frames, custom subtitle overlays, changed video order and players that strip URL fragments may prevent capture or seeking.
+
+### Edit a learning sentence
+
+Open a word in the toolbar popup, expand one record and choose **编辑例句**. For a record without context, choose **补充例句**. Edit directly or select a passage and choose **只保留选中部分**. The two previews highlight and then mask every whole occurrence of the word. A copy needs at least one complete match and some other letters or digits. The limit is 1,000 UTF-16 units after trimming outer whitespace. Longer originals remain available for selection.
+
+**保存例句** adds a local copy below the original. The copy follows this record's meaning and source in daily review, retries and Anki exports that include sentences. Editing preserves the normal example order. Use **设为首选例句** to prioritize an older record. Search, webpage history and JSON backups keep the original text. Learning copies stay on this device in the current vocabulary. They do not sync or transfer with device-word copies.
+
+**取消** or Escape discards the draft. **恢复原句** puts the original back into the editor. **确认恢复** removes the copy and clears its preferred-example setting if the original cannot be used for cloze. A conflicting edit from another window requires reopening the editor. A failed save keeps the draft open.
 
 ## Word dictation (source update, 2026-11-08)
 
@@ -38,7 +55,7 @@ Only **忘了 / 模糊 / 记得** schedule an answer. The first grade schedules 
   without Enter/Check/Next. Backspace remains available. Only ASCII case and outer
   whitespace are folded; internal punctuation must match. IME Enter keeps native
   composition behavior and cannot complete a word before composition ends.
-- Both modes display a short saved meaning and may supplement missing Chinese with
+- Outside article practice, both modes display a short saved meaning and may supplement missing Chinese with
   an existing local translation-cache entry. Reads are bounded and never trigger
   provider requests. Dictation also accepts words without saved meanings because
   its prompt is speech. Examples, notes and source URLs are omitted.

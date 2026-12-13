@@ -1,8 +1,10 @@
 import type { Definition, WordEntry, StudyDetails } from '~/types';
 import { wordFormCandidates } from './word-forms';
+import { canUseSentence, MAX_SENTENCE, sentencePreview, studySentence } from './study-sentence';
 import { id, object } from '../../../contracts/api-v1';
 
 export type StudyEdit =
+  | { kind: 'sentence'; event: string; previous: string | null; sentence: string | null }
   | { kind: 'pin'; event: string; enabled: boolean }
   | { kind: 'sense'; event: string; meaning: string }
   | { kind: 'link'; other: string; enabled: boolean };
@@ -19,7 +21,7 @@ export interface StudyEntry {
   events: string[];
   value: WordEntry;
   deleted: boolean;
-  preferences?: Pick<StudyDetails, 'linked' | 'senses' | 'pinned'>;
+  preferences?: Pick<StudyDetails, 'linked' | 'senses' | 'pinned' | 'sentences'>;
 }
 
 export function parseStudyCommand(message: unknown, url: string | undefined, frame: number | undefined, popup: string): StudyCommand | undefined {
@@ -27,7 +29,9 @@ export function parseStudyCommand(message: unknown, url: string | undefined, fra
   if (url?.split(/[?#]/)[0] !== popup || (frame ?? 0) !== 0) throw new Error('Open the vocabulary popup.');
   const edit = message.edit;
   if (id(message.scope) && id(message.entryId) && object(edit)) {
-    if ((edit.kind === 'pin' && id(edit.event) && typeof edit.enabled === 'boolean')
+    if ((edit.kind === 'sentence' && id(edit.event) && [edit.previous, edit.sentence].every(value =>
+      value === null || (typeof value === 'string' && value.length <= MAX_SENTENCE)))
+      || (edit.kind === 'pin' && id(edit.event) && typeof edit.enabled === 'boolean')
       || (edit.kind === 'sense' && id(edit.event) && typeof edit.meaning === 'string' && edit.meaning.length <= 2000)
       || (edit.kind === 'link' && id(edit.other) && typeof edit.enabled === 'boolean')) return message as unknown as StudyCommand;
   }
@@ -89,9 +93,22 @@ export function editStudy(entries: StudyEntry[], command: StudyCommand) {
   }
   const record = entry.value.history[entry.events.indexOf(edit.event)];
   if (!record) throw new Error('This record is unavailable.');
+  if (edit.kind === 'sentence') {
+    const previous = studySentence(prefs.sentences, edit.event);
+    if (previous !== edit.previous) throw new Error('例句已在其他窗口更新，请重新打开编辑器。');
+    if (edit.sentence === null || edit.sentence.trim() === record.context.trim()) {
+      if (prefs.sentences) delete prefs.sentences[edit.event];
+      if (prefs.pinned === edit.event && !canUseSentence(record.context, entry.value.word)) delete prefs.pinned;
+    } else {
+      const preview = sentencePreview(edit.sentence, entry.value.word);
+      if (!preview.sentence) throw new Error(preview.error);
+      prefs.sentences = { ...prefs.sentences, [edit.event]: preview.sentence };
+    }
+    return;
+  }
   if (edit.kind === 'pin') {
     if (!edit.enabled && prefs.pinned === edit.event) delete prefs.pinned;
-    if (edit.enabled && record.context.trim()) prefs.pinned = edit.event;
+    if (edit.enabled && (studySentence(prefs.sentences, edit.event) || canUseSentence(record.context, entry.value.word))) prefs.pinned = edit.event;
     return;
   }
   if (!edit.meaning) delete prefs.senses[edit.event];

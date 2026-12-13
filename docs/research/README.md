@@ -1,8 +1,8 @@
 # GitHub 同类产品调研
 
-**2026-12-12 更新**　[按产品找官方手册](official-docs.md) · [按功能查架构与验收场景](architecture.md) · [原有 11 项功能及首版进度](../plans/feature-priorities.md)
+**2026-12-12 更新**　[按产品找官方手册](official-docs.md) · [按功能查架构与验收场景](architecture.md) · [功能借鉴优先级与后续建议](../plans/feature-priorities.md)
 
-**最值得保留的设计是同一个词能积累多次保存的语境。** 浏览器已有今日复习和原句填空。下一轮可以先用同词不同义的例子检查三个环节，分别是能否搜回旧句、是否按当时的意思出题、导出时能否选中这一句。三步共用保存记录，最后一步尤其容易丢失用户刚才选中的语境。见[搜索](../../frontend/browser-extension/components/vocabulary-search.ts)、[出题](../../frontend/browser-extension/services/review-examples.ts)和[导出](../../frontend/browser-extension/services/anki.ts)。
+**最值得保留的设计是同一个词能积累多次保存的语境。** 下表保留调研时的产品基准（`8d24a0a`）。浏览器端已完成四轮实现，覆盖到期复习、原句填空、本轮重练、按命中记录制卡、「只练这篇」单篇练习和「编辑例句」本地例句编辑，均复用保存记录并保留原始记录不变。见[搜索](../../frontend/browser-extension/components/vocabulary-search.ts)、[例句与出题](../../frontend/browser-extension/services/review-examples.ts)、[按命中记录导出](../../frontend/browser-extension/services/anki.ts)、[单篇筛选](../../frontend/browser-extension/services/practice-selection.ts)和[例句编辑](../../frontend/browser-extension/components/SentenceEditor.vue)，完整进度与后续建议见[功能借鉴优先级](../plans/feature-priorities.md)。
 
 本次收录 **15 个至少有 100 stars 的公开项目**。如果只看与 Remember Me 最接近的使用场景，建议先读三篇。简约翻译展示了如何在生词本中保留原句和网址，BlueSea 会在后续页面高亮旧词，Read Frog 则把阅读笔记变成到期复习卡。[简约翻译](002-kiss-translator.md) · [BlueSea](011-bluesea.md) · [Read Frog](004-read-frog.md)
 

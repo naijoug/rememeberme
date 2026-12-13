@@ -66,6 +66,22 @@
 .review-body > :last-child { margin-bottom: auto; }
 .review-body .rm-word { font-size: 32px; }
 .review-body .review-prompt { font: 23px/1.45 var(--rm-word-font); }
+.round-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-block: 6px;
+  padding-block: 14px;
+  background: var(--rm-soft);
+  border-radius: 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--rm-muted);
+}
+.round-summary > div + div { border-left: 1px solid var(--rm-border); }
+.round-summary strong { display: block; color: var(--rm-text); font-size: 24px; }
+.round-summary > div:last-child strong { color: var(--rm-primary); }
+.review-body .rm-button { min-height: 42px; }
 .review-body .example { margin-top: 4px; color: var(--rm-text); font-size: 18px; }
 .review-sources { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .review-sources button { margin-left: auto; flex-shrink: 0; }

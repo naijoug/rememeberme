@@ -2,17 +2,31 @@
 
 ## Daily review (2026-12-12)
 
-The top-level popup sends `REVIEW_GET` and `REVIEW_ANSWER`. The background orders the active partition by due time and then new-word creation time. It projects one card with bounded sentence excerpts. The popup supplies its scope, entry ID, review version and grade. The background verifies the current queue head in the same IndexedDB transaction as the grade. The shared practice invalidation also refreshes open review cards.
+The top-level popup sends `REVIEW_GET` and `REVIEW_ANSWER` for scheduled review. The background orders the active partition by due time and then new-word creation time. It projects the next scheduled card with bounded sentence excerpts. The popup supplies its scope, entry ID, review version and grade. The background verifies the current queue head in the same IndexedDB transaction as the grade. The shared practice invalidation also refreshes open review cards.
+
+The optional second pass keeps tallies and a queue of scope, entry ID and expected post-grade version in dialog memory. The top-level popup sends `REVIEW_RETRY` for one such reference. The background can return a separate `retryCard` only for a scheduled, non-pending, still-current entry in that scope with no due cards ahead. This read performs no writes or synchronization. Second-pass responses update only the dialog tallies. An uncertain grade is reconciled without adding a retry.
 
 Device schedules live alongside the entry, outside the exported word value. Account reviews use the server's daily admissions plus unique pending first grades and enqueue a versioned `review-v1` event. Pending entries wait for sync. Definitive stale-grade and daily-limit rejections remove that grade, adjust dependent version estimates and pull the latest account state. Transport failures retain the same frozen request. Review events contain no sentence or source URL.
 
 ## Study preferences, page access and reminders
 
-The top-level popup receives owner and study metadata with `GET_WORDS`. `STUDY_EDIT` checks the active scope before changing local preferences on the entry. Sense and example choices use encounter IDs, and confirmed form links use entry IDs. These preferences stay outside the JSON word value, sync payloads and copies into an account. Review and Anki share the same example selection. Filtered practice passes sampled IDs and entry versions to the existing owner-scoped practice transaction.
+The top-level popup receives owner and study metadata with `GET_WORDS`. `STUDY_EDIT` checks the active scope before changing local preferences on the entry. Sense and example choices use encounter IDs, and confirmed form links use entry IDs. These preferences stay outside the JSON word value, sync payloads and copies into an account. Anki normally uses the review example selector. For a history match the popup passes the matched record index to both preview and download, bypassing the pin and twenty-record window. Filtered practice passes sampled IDs and entry versions to the existing owner-scoped practice transaction.
 
 `SITE_DUE_WORDS` checks the top frame, tab, hostname and opt-in before and after reading due spellings. The isolated content script marks matches using an overlay in a closed shadow root. It does not rewrite article text. Highlighting can reveal study interests to anyone seeing the screen. `VIDEO_CUES` reads nearby captions on demand. `VIDEO_SAVE` checks the active tab and site policy on both sides of lookup and uses the captured owner's writer.
 
 `review-reminder.ts` uses an alarm, an optional notifications permission and local time and last-delivery settings. The browser notification contains the count only. Scheduling is local to the browser profile and does not claim an Apple reminder device.
+
+### Local learning sentences
+
+`SentenceEditor.vue` lives in the vocabulary popup. Its `STUDY_EDIT` request carries the encounter ID, the previous copy and the replacement text, or `null` to restore. The background checks the active scope, entry, event and expected previous copy before writing. The presentation layer and background use the same whole-term matcher and length bound. Edited and imported text render as text nodes.
+
+`preferences.sentences` is an optional map keyed by encounter ID. `review-examples.ts` prefers this copy for the selected encounter. Both Anki preview and download honor the sentence opt-in. History, search and JSON use the unchanged encounter. The regular webpage word lookup omits study preferences. Neither editing nor restoring creates an outbox operation or a review event.
+
+### Single-article practice
+
+`WordDetail.vue` provides a popup-only action through a `WordHistory.vue` slot. The selection popup on webpages does not get this action or the full word list. `practice-selection.ts` compares complete HTTP(S) URLs locally, removing the replay suffix recognized in `video-cues.ts`. The start command adds only the clicked entry and encounter IDs to the versioned selection. It carries no page URL or sentence.
+
+`practice-store.ts` resolves the source again inside the current owner's transaction and rejects stale or mixed article selections before replacing a round. Each article question retains an optional encounter ID in the existing local practice record. Resume, mode switches, repeating the group and retrying difficult words can project the same historical senses through `practice-source.ts`. Old rounds remain readable. The practice tab receives a session ID in the fragment, consumes it and clears the fragment. No article identifier goes into the page address, the sync outbox or the vocabulary backup.
 
 ## Local word dictation (source update, 2026-11-08)
 
@@ -76,8 +90,9 @@ scope, activation, revision and write-recovery boundaries.
 `PracticePronunciation` reads cached IPA and uses a local US voice, including
 one automatic playback per active turn/resume once voices become available. It
 cancels on pause/word change/unmount, fences callbacks, and bounds stalls at 8s.
-`PracticeMeaning` may read the separate local translation cache in either mode;
-it never calls a provider, explanation route or vocabulary writer. Its 2s
+`PracticeMeaning` skips the translation cache for article questions to preserve the recorded sense.
+Other rounds may read that local cache in either mode. The component never calls
+a provider, explanation route or vocabulary writer. Its 2s
 nonblocking budget leaves ordinary lookup's 150ms budget unchanged.
 See [dictation verification](verification/2026-11-08-dictation-redesign.md).
 

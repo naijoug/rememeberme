@@ -1,9 +1,8 @@
 import type { Definition, WordEntry } from '~/types';
 import type { ReviewCard } from '~/types/review';
 import { isDefinition } from './definition-utils';
-import { hidePracticeAnswers } from './practice-source';
-
-const MAX_SENTENCE = 1000;
+import { hidePracticeAnswers, wholeTermPattern } from './practice-source';
+import { MAX_SENTENCE, studySentence } from './study-sentence';
 
 export function meaningText(definition?: Definition): string {
   if (!isDefinition(definition)) return '';
@@ -30,8 +29,7 @@ function excerpt(context: string, word: string): string {
   if (context.length <= MAX_SENTENCE) return context;
   // Find the first whole match before clipping. A literal "____" in the page
   // is not a reliable marker for where hidePracticeAnswers replaced the word.
-  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = new RegExp(`(?<![\\p{L}\\p{N}'’_-])${escaped}(?![\\p{L}\\p{N}'’_-])`, 'iu').exec(context);
+  const match = wholeTermPattern(word).exec(context);
   if (!match) return '';
   const start = Math.max(0, match.index - 300);
   const end = start + MAX_SENTENCE - 2;
@@ -42,6 +40,22 @@ function excerpt(context: string, word: string): string {
   if (start) before = '…' + before.replace(/^\S+\s+(?=\S)/u, '');
   if (end < context.length) after = after.replace(/(?<=\S)\s+\S+$/u, '') + '…';
   return before + match[0] + after;
+}
+
+// A specific history hit may be older than the review window or only have a URL.
+export function savedExample(entry: WordEntry, index: number) {
+  const record = entry.history[index];
+  if (!record) return;
+  const word = entry.word.trim();
+  const event = entry.study?.events[index];
+  const chosen = event && entry.study && Object.hasOwn(entry.study.senses, event) ? entry.study.senses[event] : undefined;
+  return {
+    sentence: studySentence(entry.study?.sentences, event)
+      ?? (word && word.length <= 500 ? excerpt(record.context.trim(), word) : ''),
+    url: sourceUrl(record.url),
+    meaning: chosen || meaningText(record.definition),
+    chosenMeaning: !!chosen,
+  };
 }
 
 export function reviewContent(entry: WordEntry): Pick<ReviewCard, 'word' | 'meaning' | 'examples'> {
@@ -58,21 +72,18 @@ export function reviewContent(entry: WordEntry): Pick<ReviewCard, 'word' | 'mean
   if (!word || word.length > 500) return { word, meaning, examples };
 
   for (const index of indices) {
-    const record = entry.history[index];
-    const event = entry.study?.events[index];
-    const chosen = event && entry.study && Object.hasOwn(entry.study.senses, event) ? entry.study.senses[event] : undefined;
-    const sentence = excerpt(record.context.trim(), word);
-    if (!sentence) continue;
+    const saved = savedExample(entry, index);
+    if (!saved?.sentence) continue;
+    const { sentence } = saved;
     const key = sentence.replace(/\s+/g, ' ').toLowerCase();
     if (seen.has(key)) continue;
     const masked = hidePracticeAnswers(sentence, [word]);
     if (masked === sentence || !/[\p{L}\p{N}]/u.test(masked)) continue;
     seen.add(key);
-    const saved = chosen || meaningText(record.definition);
     examples.push({
-      sentence, masked, url: sourceUrl(record.url),
-      meaning: saved || meaning, currentMeaning: !saved && !!meaning,
-      ...(chosen ? { chosenMeaning: true } : {}),
+      sentence, masked, url: saved.url,
+      meaning: saved.meaning || meaning, currentMeaning: !saved.meaning && !!meaning,
+      ...(saved.chosenMeaning ? { chosenMeaning: true } : {}),
     });
   }
   return { word, meaning, examples };

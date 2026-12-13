@@ -52,6 +52,36 @@ it('hands the exact filtered selection to a focused practice page without an int
   await click('看词跟写'); await click('开始新一轮'); await ready();
   expect((await repo.practice({ type: 'PRACTICE_GET' })).session).toMatchObject({ mode: 'copy', filteredIds: [words[0].id] });
 });
+it('keeps the selected article meaning and word list on repeat and Enter', async () => {
+  const definition = { word: 'charge', phonetics: [], meanings: [
+    { partOfSpeech: 'verb', definitions: [{ definition: 'supply power' }] },
+  ] };
+  await repo.saveWord('charge', definition, 'Charge it.', 'https://reading.test/battery', 1);
+  await repo.saveWord('charge', { ...definition, meanings: [
+    { partOfSpeech: 'verb', definitions: [{ definition: 'ask a fee' }] },
+  ] }, 'Charge a fee.', 'https://reading.test/fees', 2);
+  const entry = (await repo.getAllWords(true)).find(item => item.word === 'charge')!;
+  const view = await repo.practice({ type: 'PRACTICE_GET' });
+  const round = await repo.practice({ type: 'PRACTICE_COMMAND', owner: view.owner, scope: view.scope,
+    revision: view.revision, requestId: crypto.randomUUID(), action: { kind: 'start', mode: 'copy',
+      entryIds: [entry.id!], entryVersions: [[entry.createdAt, entry.updatedAt, entry.history.length]],
+      article: { entryId: entry.id!, eventId: entry.study!.events[0] }, replace: false } });
+  app = createApp(PracticeApp, { requestedSession: round.session!.id }); app.mount(root);
+  for (const action of ['click', 'enter']) {
+    await ready();
+    expect(root.querySelector('.practice-context')?.textContent).toContain('只练这篇');
+    expect(root.querySelector('.practice-meaning')?.textContent).toBe('supply power');
+    await type('charge');
+    await vi.waitFor(() => expect(root.textContent).toContain('再练本组'));
+    if (action === 'click') await click('再练本组');
+    else window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  }
+  await ready();
+  expect((await repo.practice({ type: 'PRACTICE_GET' })).session).toMatchObject({
+    article: true, filteredIds: [entry.id], current: { meaning: 'supply power' },
+  });
+});
+
 it('does not show or resume an unrelated session after a stale handoff', async () => {
   const view = await repo.practice({ type: 'PRACTICE_GET' });
   await repo.practice({ type: 'PRACTICE_COMMAND', owner: view.owner, scope: view.scope, revision: view.revision,
