@@ -23,6 +23,24 @@ export async function handleCloudMessage(message: unknown): Promise<BackgroundRe
         else await cloudVocabulary.setEnabled(input.enabled);
         break;
       case 'CLOUD_SYNC': await cloudVocabulary.synchronize(); break;
+      case 'CLOUD_SOURCE_PRIVACY':
+        if (typeof input.syncContext !== 'boolean' || typeof input.syncURLs !== 'boolean') throw new Error('Invalid source privacy setting.');
+        await cloudVocabulary.setSourcePrivacy({ syncContext: input.syncContext, syncURLs: input.syncURLs }); break;
+      case 'CLOUD_BACKFILL_SOURCES': {
+        const queued = await cloudVocabulary.backfillSources();
+        const status = await cloudVocabulary.status();
+        if (queued > 0 && status.enabled) await cloudVocabulary.synchronize();
+        return {
+          success: true,
+          data: {
+            ...(await cloudVocabulary.status()),
+            notice: queued > 0
+              ? (status.enabled ? `Queued ${queued} historical ${queued === 1 ? 'source' : 'sources'} for sync.` : `Queued ${queued} historical ${queued === 1 ? 'source' : 'sources'}. Resume sync to upload.`)
+              : 'All existing cloud records are already up to date.',
+          },
+        };
+      }
+      case 'CLOUD_CLEAR_SOURCES': await cloudVocabulary.clearUploadedSources(); break;
       case 'CLOUD_RECOVER': await cloudVocabulary.archiveAndReloadCloud(); break;
       case 'CLOUD_EXPORT_ARCHIVE':
         if (typeof input.key !== 'string') throw new Error('Choose a recovery copy.');

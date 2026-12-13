@@ -5,6 +5,7 @@
 
 import { storage } from 'wxt/utils/storage';
 import { isDefinition } from './definition-utils';
+import { hasForbiddenOwnKey, parseBackupStudy, stripBackupStudy, type BackupStudyPreferences } from './study-backup';
 import type { WordEntry, Definition, HistoryRecord } from '~/types';
 
 // Only the background runtime imports this service. Its callers share one queue,
@@ -261,6 +262,10 @@ export class StorageService {
   }
 
   parseImportedWords(jsonData: string): WordEntry[] {
+    return this.parseImportedBackup(jsonData).map(item => item.word);
+  }
+
+  parseImportedBackup(jsonData: string): Array<{ word: WordEntry; study?: BackupStudyPreferences }> {
     let importedData: unknown;
 
     try {
@@ -274,13 +279,21 @@ export class StorageService {
     }
 
     return importedData.map((entry, index) => {
-      if (!this.isWordEntry(entry)) {
+      if (!this.isWordEntry(entry) || hasForbiddenOwnKey(entry as unknown as Record<string, unknown>)) {
         throw new Error(`Invalid data format: invalid word entry at index ${index}`);
       }
 
+      const normalizedWord = entry.word.trim().toLowerCase();
+      const rawStudy = (entry as unknown as Record<string, unknown>).study;
+      const study = parseBackupStudy(rawStudy, normalizedWord, entry.history, index);
+      const clean = stripBackupStudy(entry);
+
       return {
-        ...entry,
-        word: entry.word.trim().toLowerCase(),
+        word: {
+          ...clean,
+          word: normalizedWord,
+        },
+        ...(study ? { study } : {}),
       };
     });
   }
@@ -315,7 +328,7 @@ export class StorageService {
   }
 
   private isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null;
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
   }
 
   private isNonNegativeNumber(value: unknown): value is number {

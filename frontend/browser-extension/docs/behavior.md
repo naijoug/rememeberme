@@ -30,7 +30,7 @@ Reveal each answer, then choose **还没想起** or **想起来了**. The summar
 
 Open a word in the toolbar popup, expand one record and choose **编辑例句**. For a record without context, choose **补充例句**. Edit directly or select a passage and choose **只保留选中部分**. The two previews highlight and then mask every whole occurrence of the word. A copy needs at least one complete match and some other letters or digits. The limit is 1,000 UTF-16 units after trimming outer whitespace. Longer originals remain available for selection.
 
-**保存例句** adds a local copy below the original. The copy follows this record's meaning and source in daily review, retries and Anki exports that include sentences. Editing preserves the normal example order. Use **设为首选例句** to prioritize an older record. Search, webpage history and JSON backups keep the original text. Learning copies stay on this device in the current vocabulary. They do not sync or transfer with device-word copies.
+**保存例句** adds a local copy below the original. The copy follows this record's meaning and source in daily review, retries and Anki exports that include sentences. Editing preserves the normal example order. Use **设为首选例句** to prioritize an older record. Search and webpage history keep the original text. JSON backups keep the original encounter text and also preserve local `study` preferences (pinned/edited sentences, selected senses and confirmed lemma links) so they round-trip across imports. Learning copies stay local to the browser backup and do not sync to the cloud or transfer with device-word copies.
 
 **取消** or Escape discards the draft. **恢复原句** puts the original back into the editor. **确认恢复** removes the copy and clears its preferred-example setting if the original cannot be used for cloze. A conflicting edit from another window requires reopening the editor. A failed save keeps the draft open.
 
@@ -148,8 +148,8 @@ Chinese translation text in the page card and vocabulary reading view displays b
 - Above 100 words the list uses fixed-height virtual rows. Details and long histories are outside that virtual list, so scrolling inside a definition cannot remove it. Returning to the list restores its position; replacing/sorting/filtering the list starts at the top. Delete confirmation stays outside translated rows, initially focuses Cancel and supports Escape.
 - Saves from pages and the context menu, imports, deletes and resets share the background's operation queue. Reads and exports wait for earlier queued operations. A failed operation reports an error and does not block later requests.
 - Deletion requires confirmation; cancelling preserves the word. Reset sets count to zero and retains history. Count therefore need not equal history length.
-- Export downloads a JSON array of all entries, including contexts and full source URLs. Treat exports as potentially sensitive browsing data.
-- Import validates the entire input before writing and merges by normalized word. Existing counts are added and histories concatenated and sorted. Reimporting the same file adds it again; import is not idempotent.
+- Export downloads a JSON array of all entries, including contexts, full source URLs, and an optional `study` block when an entry has local study preferences (pinned/edited sentences, selected senses, or confirmed lemma links). Entries without study preferences keep the exact legacy shape. Treat exports as potentially sensitive browsing data.
+- Import validates the entire input (including strict `study` schema and prototype-pollution checks) before writing and merges by normalized word. Older JSON backups without `study` remain fully compatible. Existing counts are added and histories concatenated and sorted, while imported study preferences map onto their imported encounters and stay out of cloud sync operations. Reimporting the same file adds it again; import is not idempotent.
 - History text, including imported markup, is rendered as text. Matches are highlighted with `mark` elements. Only HTTP(S) source URLs become links; other URL strings remain visible as text.
 
 ## Appearance
@@ -213,6 +213,14 @@ disabled during a request and when recovery is required before enabling. Failed
 requests restore the confirmed status. Sync now is unavailable while paused;
 uncompleted sign-in offers Retry sync. Status distinguishes downloading, pending
 uploads, paused, up to date and attention required.
+
+**Source privacy** appears below Synchronization once signed in and defaults to
+off on every device. Enabling **Sync encounter contexts** includes trimmed
+encounter sentences in synced records; **Sync source URLs** requires context
+sync and sends only HTTP(S) addresses without embedded credentials. **Sync
+existing sources** backfills enabled fields for already-synced cloud encounters
+via `enrichSource`, and **Clear uploaded sources** removes uploaded contexts and
+URLs from the cloud while pausing sync and keeping local copies intact.
 
 There is no “Use local vocabulary” switch. Device words saved before sign-in
 are offered through “Add device words to account” with a preview and confirmation.

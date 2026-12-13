@@ -4,6 +4,19 @@ import { VocabularyDB } from './vocabulary-db';
 import { StorageService } from './storage';
 import { isDefinition } from './definition-utils';
 import { editStudy, type StudyCommand } from './study';
+import { applyImportedLinks, applyImportedStudy, serializeStudyForBackup } from './study-backup';
+import {
+  clampSourcePrivacy,
+  normalizeSourcePrivacy,
+  operationHasSources,
+  operationSourceEvents,
+  sourceEventFields,
+  sourceWireAllowed,
+  stripDisallowedSources,
+  type KnownEventSource,
+  type SourcePrivacy,
+  type SourceRemovalRequest,
+} from './source-privacy';
 import { isEnglishWord } from './word-utils';
 import { applyPractice, discardCorruptPractice, practiceKey, practiceView, readPractice, reconcileRecord } from './practice-store';
 import { parsePracticeMessage } from './practice-handler';
@@ -28,6 +41,12 @@ interface Partition {
   original?: { json: string; digest: string };
   historyScan?: { entryId: string; version: number; after: string; events: RemoteEvent[] };
   archives?: { key: string; createdAt: number }[];
+  sourcePrivacy?: SourcePrivacy;
+  sourceRevision?: number;
+  timezone?: string;
+  sourcePrivacySupported?: boolean;
+  pendingSourceRemoval?: SourceRemovalRequest;
+  knownEvents?: Record<string, KnownEventSource>;
 }
 interface RemoteEvent { id: string; timestamp: number; definition: Definition; position: number; context?: string; url?: string }
 interface Account {
@@ -41,6 +60,8 @@ export interface CloudStatus {
   displayName?: string; notice?: string;
   connected: boolean; origin?: string; owner: string; enabled: boolean; pending: number; conflicts: number;
   failure?: string; localWords: number; archives: { key: string; createdAt: number }[];
+  syncContext?: boolean; syncURLs?: boolean;
+  sourceControlsAvailable?: boolean; sourceRemovalPending?: boolean;
 }
 export interface MigrationPreview {
   token: string; displayName: string; total: number; copy: number; skip: number;
@@ -56,6 +77,53 @@ const encoder = new TextEncoder();
 const operationBytes = (operation: WireOperation) => encoder.encode(JSON.stringify(operation)).byteLength;
 const versioned = new Set(['reset', 'delete', 'legacyMerge', 'edit', 'review']);
 const reviewConflicts = new Set(['VERSION_CONFLICT', 'REVIEW_VERSION_CONFLICT', 'REVIEW_NOT_DUE', 'DAILY_NEW_LIMIT', 'ENTRY_DELETED', 'ENTRY_NOT_FOUND']);
+
+function localTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+const knownEventKey = (entryId: string, eventId: string) => `${entryId}:${eventId}`;
+function readKnownEvent(known: Record<string, KnownEventSource> | undefined, entryId: string, eventId: string): KnownEventSource | undefined {
+  if (!known) return undefined;
+  const key = knownEventKey(entryId, eventId);
+  return Object.hasOwn(known, key) ? known[key] : undefined;
+}
+function writeKnownEvent(state: Partition, entryId: string, eventId: string, value: KnownEventSource) {
+  const map = state.knownEvents ??= {};
+  Object.defineProperty(map, knownEventKey(entryId, eventId), {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}
+function recordAcknowledgedEvents(state: Partition, operation: WireOperation) {
+  if (!['record', 'importHistory', 'enrichSource'].includes(operation.kind)) return;
+  const revision = operation.sourceRevision ?? state.sourceRevision ?? 0;
+  for (const event of operationSourceEvents(operation)) {
+    if (typeof event.id !== 'string') continue;
+    const prior = readKnownEvent(state.knownEvents, operation.entryId, event.id);
+    const sameRevision = prior && prior.sourceRevision === revision;
+    const context = typeof event.context === 'string'
+      ? event.context
+      : operation.kind === 'enrichSource' && sameRevision ? (prior.context ?? '') : '';
+    const url = typeof event.url === 'string'
+      ? event.url
+      : operation.kind === 'enrichSource' && sameRevision ? (prior.url ?? '') : '';
+    writeKnownEvent(state, operation.entryId, event.id, { sourceRevision: revision, context, url });
+  }
+}
+function serializeEntriesForExport(entries: Entry[]): unknown[] {
+  const live = entries.filter(entry => !entry.deleted);
+  const byId = new Map(live.map(entry => [entry.id, entry]));
+  return live.map(entry => {
+    const study = serializeStudyForBackup(entry, byId);
+    return study ? { ...entry.value, study } : entry.value;
+  });
+}
 
 // Settle one frozen request. A no-op or rejected grade consumes no version.
 // Never rebase later writes upward across an unseen remote edit.
@@ -254,12 +322,22 @@ export class CloudVocabulary {
     state.outbox.push({ operation, observedVersion, versionFloor,
       ...(predecessor ? { dependsOn: predecessor.operation.operationId } : {}) });
   }
-  private addHistory(state: Partition, entryId: string, events: WireEncounter[]) {
+  private addHistory(state: Partition, entryId: string, events: WireEncounter[], sourceRevision?: number) {
     if (this.owner === 'anonymous') return;
-    const chunk = (values: WireEncounter[]): WireOperation => ({ operationId: crypto.randomUUID(), entryId, kind: 'importHistory', payload: { events: json(values) } });
+    const chunk = (values: WireEncounter[]): WireOperation => {
+      const hasSources = values.some(event => Boolean(event.context || event.url));
+      return {
+        operationId: crypto.randomUUID(),
+        entryId,
+        kind: 'importHistory',
+        ...(hasSources ? { sourceRevision: sourceRevision ?? state.sourceRevision ?? 0 } : {}),
+        payload: { events: json(values) },
+      };
+    };
     let operation = chunk([]), values: WireEncounter[] = [];
     for (const event of events) {
-      const candidate = { ...operation, payload: { events: json([...values, event]) } };
+      const nextValues = [...values, event];
+      const candidate = { ...operation, ...chunk(nextValues), operationId: operation.operationId };
       if (values.length === MAX_EVENTS || operationBytes(candidate) > MAX_BODY_BYTES) {
         if (values.length) this.add(state, operation);
         values = [event]; operation = chunk(values);
@@ -349,8 +427,16 @@ export class CloudVocabulary {
       const event = crypto.randomUUID();
       entry.value.count = count; entry.value.updatedAt = recordedAt;
       entry.value.history.push({ timestamp: recordedAt, definition, context, url }); entry.events.push(event);
-      this.add(state, { operationId: crypto.randomUUID(), entryId: entry.id, kind: 'record',
-        payload: { event: { id: event, timestamp: recordedAt, definition: json(definition) } } });
+      const privacy = this.owner !== 'anonymous' ? normalizeSourcePrivacy(state.sourcePrivacy) : { context: false, urls: false };
+      const sourceFields = sourceEventFields({ context, url }, privacy);
+      const hasSource = Boolean(sourceFields.context || sourceFields.url);
+      this.add(state, {
+        operationId: crypto.randomUUID(),
+        entryId: entry.id,
+        kind: 'record',
+        ...(hasSource ? { sourceRevision: state.sourceRevision ?? 0 } : {}),
+        payload: { event: { id: event, timestamp: recordedAt, definition: json(definition), ...sourceFields } },
+      });
       await this.persist(this.owner, state);
       return structuredClone(entry.value);
     });
@@ -371,13 +457,15 @@ export class CloudVocabulary {
     });
   }
   async exportData(): Promise<string> {
-    return this.serialize(async () => JSON.stringify((await this.state()).entries.filter(entry => !entry.deleted).map(entry => entry.value), null, 2));
+    return this.serialize(async () => JSON.stringify(serializeEntriesForExport((await this.state()).entries), null, 2));
   }
   async importData(data: string): Promise<void> {
-    const imported = parser.parseImportedWords(data);
+    const imported = parser.parseImportedBackup(data);
     return this.serialize(async () => {
       const state = await this.state();
-      for (const value of imported) {
+      const privacy = this.owner !== 'anonymous' ? normalizeSourcePrivacy(state.sourcePrivacy) : { context: false, urls: false };
+      const pendingLinks: Array<{ entry: Entry; linkedWords: string[] }> = [];
+      for (const { word: value, study } of imported) {
         if (state.entries.filter(entry => !entry.deleted && normalized(entry.value.word) === value.word).length > 1) throw new Error('Import has multiple account word copies; resolve them in the macOS client first.');
         let entry = state.entries.find(entry => !entry.deleted && normalized(entry.value.word) === value.word);
         const merging = Boolean(entry);
@@ -395,16 +483,23 @@ export class CloudVocabulary {
             notes: '', createdAtMs: value.createdAt, updatedAtMs: value.updatedAt,
           } });
         }
+        const importedEventIds: string[] = [];
         const events = value.history.map(record => {
-          const id = crypto.randomUUID(); entry!.events.push(id); entry!.value.history.push(record);
-          return { id, timestamp: record.timestamp, definition: json(record.definition) };
+          const id = crypto.randomUUID();
+          importedEventIds.push(id);
+          entry!.events.push(id); entry!.value.history.push(record);
+          const sourceFields = sourceEventFields(record, privacy);
+          return { id, timestamp: record.timestamp, definition: json(record.definition), ...sourceFields };
         });
-        this.addHistory(state, entry.id, events);
+        this.addHistory(state, entry.id, events, state.sourceRevision ?? 0);
+        applyImportedStudy(entry, importedEventIds, study);
+        if (study?.linked?.length) pendingLinks.push({ entry, linkedWords: study.linked });
         if (merging) {
           const retained = entry.value.history.map((record, index) => ({ record, event: entry!.events[index] })).sort((a, b) => a.record.timestamp - b.record.timestamp);
           entry.value.history = retained.map(value => value.record); entry.events = retained.map(value => value.event);
         }
       }
+      applyImportedLinks(state.entries, pendingLinks);
       await this.persist(this.owner, state);
     });
   }
@@ -412,12 +507,16 @@ export class CloudVocabulary {
     return this.serialize(async () => {
       const state = await this.state(), connection = await this.client.current();
       const account = connection ? await this.state('account:' + await sha(connection.origin) + ':' + connection.credentials.userId) : undefined;
+      const privacy = normalizeSourcePrivacy(account?.sourcePrivacy);
       return { connected: Boolean(connection), origin: connection?.origin, owner: this.owner, enabled: state.enabled,
         accountWords: account?.entries.filter(entry => !entry.deleted).length ?? 0,
         downloading: Boolean(account && (account.snapshot || account.boundary !== undefined || account.history.length)),
         displayName: account?.displayName, notice: this.notice,
         pending: state.outbox.length, conflicts: state.outbox.filter(item => item.error).length, failure: state.failure,
-        localWords: (await this.state('anonymous')).entries.filter(entry => !entry.deleted).length, archives: state.archives ?? [] };
+        localWords: (await this.state('anonymous')).entries.filter(entry => !entry.deleted).length, archives: state.archives ?? [],
+        syncContext: privacy.context, syncURLs: privacy.urls,
+        sourceControlsAvailable: Boolean(account?.sourcePrivacySupported),
+        sourceRemovalPending: Boolean(account?.pendingSourceRemoval) };
     });
   }
   async connect(origin: string): Promise<void> {
@@ -431,7 +530,13 @@ export class CloudVocabulary {
       const current = await this.client.current();
       if (current?.credentials.userId !== connection.credentials.userId || current.origin !== connection.origin) throw new Error('Account connection changed.');
       const owner = 'account:' + await sha(connection.origin) + ':' + connection.credentials.userId;
-      const state = await this.state(owner); state.displayName = profile.displayName; await this.persist(owner, state);
+      const state = await this.state(owner);
+      state.displayName = profile.displayName;
+      state.sourcePrivacySupported = Array.isArray(profile.syncCapabilities) && profile.syncCapabilities.includes('source-privacy-v1');
+      if (typeof profile.sourceRevision === 'number' && Number.isSafeInteger(profile.sourceRevision) && profile.sourceRevision >= 0) state.sourceRevision = profile.sourceRevision;
+      if (typeof profile.timezone === 'string' && profile.timezone) state.timezone = profile.timezone;
+      state.sourcePrivacy = clampSourcePrivacy(state.sourcePrivacy, profile);
+      await this.persist(owner, state);
     });
     await this.activateAccount();
   }
@@ -470,7 +575,7 @@ export class CloudVocabulary {
         const previous = await this.state(); previous.enabled = false; await this.persist(this.owner, previous);
       }
       const account = await this.database.initialize(owner, fresh());
-      const blocked = enableSync && (account.failure === 'SYNC_EPOCH_CHANGED' || account.outbox.some(item => item.error));
+      const blocked = enableSync && (account.failure === 'SYNC_EPOCH_CHANGED' || Boolean(account.pendingSourceRemoval) || account.outbox.some(item => item.error));
       if (enableSync) {
         account.enabled = !blocked;
       }
@@ -575,7 +680,7 @@ export class CloudVocabulary {
       if (!current.archives?.some(archive => archive.key === key)) throw new Error('This recovery copy belongs to a different account.');
       const archived = await this.database.read<Partition>(key);
       if (!archived) throw new Error('Recovery copy is unavailable.');
-      return JSON.stringify(archived.entries.filter(entry => !entry.deleted).map(entry => entry.value), null, 2);
+      return JSON.stringify(serializeEntriesForExport(archived.entries), null, 2);
     });
   }
   async setEnabled(enabled: boolean): Promise<void> {
@@ -583,10 +688,182 @@ export class CloudVocabulary {
     const expected = connection ? 'account:' + await sha(connection.origin) + ':' + connection.credentials.userId : '';
     await this.serialize(async () => {
       const state = await this.state();
-      if (enabled && (this.owner !== expected || state.failure === 'SYNC_EPOCH_CHANGED' || state.outbox.some(item => item.error))) throw new Error('Open your account and resolve conflicts before enabling sync.');
+      if (enabled && (this.owner !== expected || state.failure === 'SYNC_EPOCH_CHANGED' || Boolean(state.pendingSourceRemoval) || state.outbox.some(item => item.error))) throw new Error('Open your account and resolve conflicts before enabling sync.');
       state.enabled = enabled; await this.persist(this.owner, state);
     });
     if (enabled) await this.synchronize();
+  }
+  async setSourcePrivacy(input: { syncContext: boolean; syncURLs: boolean }): Promise<void> {
+    if (this.flight) await this.flight.catch(() => {});
+    const requested = normalizeSourcePrivacy({ context: input.syncContext, urls: input.syncURLs });
+    const connection = await this.client.current();
+    if (!connection) throw new Error('Connect an account first.');
+    const owner = 'account:' + await sha(connection.origin) + ':' + connection.credentials.userId;
+    const timezone = await this.serialize(async () => {
+      const state = await this.state();
+      if (this.owner !== owner) throw new Error('Open your account before changing source privacy settings.');
+      if (state.failure === 'SYNC_EPOCH_CHANGED') throw new Error('Resolve account recovery before changing source privacy settings.');
+      if (state.pendingSourceRemoval) throw new Error('Complete source removal before changing source privacy settings.');
+      if (!state.sourcePrivacySupported) throw new Error('Update the cloud service to support source privacy controls.');
+      // Persist opt-outs before network I/O so a lost reply never permits sending disallowed sources.
+      const current = normalizeSourcePrivacy(state.sourcePrivacy);
+      state.sourcePrivacy = normalizeSourcePrivacy({
+        context: current.context && requested.context,
+        urls: current.urls && requested.urls,
+      });
+      await this.persist(owner, state);
+      return state.timezone || localTimezone();
+    });
+    await this.client.request('/api/v1/preferences', 'PUT', {
+      timezone,
+      syncContext: requested.context,
+      syncURLs: requested.urls,
+    });
+    const account = await this.client.request<Account>('/api/v1/me');
+    if (account.userId !== connection.credentials.userId || account.deviceId !== connection.credentials.deviceId) {
+      throw new Error('Invalid account identity.');
+    }
+    await this.serialize(async () => {
+      const current = await this.client.current();
+      if (this.owner !== owner || current?.origin !== connection.origin || current.credentials.userId !== connection.credentials.userId) {
+        throw new Error('Account connection changed.');
+      }
+      const state = await this.state(owner);
+      state.sourcePrivacySupported = Array.isArray(account.syncCapabilities) && account.syncCapabilities.includes('source-privacy-v1');
+      if (typeof account.sourceRevision === 'number' && Number.isSafeInteger(account.sourceRevision) && account.sourceRevision >= 0) {
+        state.sourceRevision = account.sourceRevision;
+      }
+      if (typeof account.timezone === 'string' && account.timezone) state.timezone = account.timezone;
+      state.sourcePrivacy = clampSourcePrivacy(requested, account);
+      await this.persist(owner, state);
+    });
+  }
+  async enrichSource(entryId: string, eventId: string, update: { context?: string; url?: string }): Promise<void> {
+    await this.serialize(async () => {
+      const state = await this.state();
+      const entry = state.entries.find(item => !item.deleted && item.id === entryId);
+      if (!entry) throw new Error('Word not found.');
+      const index = entry.events.indexOf(eventId);
+      const record = index >= 0 ? entry.value.history[index] : undefined;
+      if (!record) throw new Error('Encounter not found.');
+      if (update.context !== undefined) record.context = update.context;
+      if (update.url !== undefined) record.url = update.url;
+      if (this.owner !== 'anonymous' && entry.base && !entry.base.deleted && !state.pendingSourceRemoval) {
+        const privacy = normalizeSourcePrivacy(state.sourcePrivacy);
+        const known = readKnownEvent(state.knownEvents, entry.id, eventId);
+        if (privacy.context && known) {
+          const revision = state.sourceRevision ?? 0;
+          const desired = sourceEventFields(record, privacy);
+          const patch: Record<string, Json> = { id: eventId };
+          if (desired.context && (known.sourceRevision !== revision || known.context !== desired.context)) patch.context = desired.context;
+          if (desired.url && (known.sourceRevision !== revision || known.url !== desired.url)) patch.url = desired.url;
+          if (patch.context !== undefined || patch.url !== undefined) {
+            this.add(state, {
+              operationId: crypto.randomUUID(),
+              entryId: entry.id,
+              kind: 'enrichSource',
+              sourceRevision: revision,
+              payload: { events: [patch] },
+            });
+          }
+        }
+      }
+      await this.persist(this.owner, state);
+    });
+  }
+  async backfillSources(entryId?: string): Promise<number> {
+    return this.serialize(async () => {
+      const state = await this.state();
+      if (this.owner === 'anonymous') throw new Error('Open your account before syncing existing sources.');
+      if (!state.sourcePrivacySupported) throw new Error('Update the cloud service to support source privacy controls.');
+      if (state.pendingSourceRemoval) throw new Error('Complete source removal before syncing existing sources.');
+      if (state.failure === 'SYNC_EPOCH_CHANGED') throw new Error('Resolve account recovery before syncing existing sources.');
+      if (state.snapshot || state.boundary !== undefined || state.history.length) {
+        throw new Error('Wait for the account download to finish before syncing existing sources.');
+      }
+      const privacy = normalizeSourcePrivacy(state.sourcePrivacy);
+      if (!privacy.context) throw new Error('Enable context synchronization before syncing existing sources.');
+      const revision = state.sourceRevision ?? 0;
+      let queued = 0;
+      for (const entry of state.entries) {
+        if (entry.deleted || !entry.base || entry.base.deleted) continue;
+        if (entryId && entry.id !== entryId) continue;
+        for (let i = 0; i < entry.events.length && i < entry.value.history.length; i++) {
+          const eventId = entry.events[i];
+          const known = readKnownEvent(state.knownEvents, entry.id, eventId);
+          if (!known) continue;
+          const desired = sourceEventFields(entry.value.history[i], privacy);
+          const patch: Record<string, Json> = { id: eventId };
+          if (desired.context && (known.sourceRevision !== revision || known.context !== desired.context)) patch.context = desired.context;
+          if (desired.url && (known.sourceRevision !== revision || known.url !== desired.url)) patch.url = desired.url;
+          if (patch.context !== undefined || patch.url !== undefined) {
+            // Separate operations avoid exceeding the 256 KiB request body limit for long sources.
+            this.add(state, {
+              operationId: crypto.randomUUID(),
+              entryId: entry.id,
+              kind: 'enrichSource',
+              sourceRevision: revision,
+              payload: { events: [patch] },
+            });
+            queued++;
+          }
+        }
+      }
+      if (queued > 0) await this.persist(this.owner, state);
+      return queued;
+    });
+  }
+  async clearUploadedSources(): Promise<void> {
+    if (this.flight) await this.flight.catch(() => {});
+    const connection = await this.client.current();
+    if (!connection) throw new Error('Connect an account first.');
+    const owner = 'account:' + await sha(connection.origin) + ':' + connection.credentials.userId;
+    const { request, epoch } = await this.serialize(async () => {
+      const state = await this.state();
+      if (this.owner !== owner) throw new Error('Open your account before clearing uploaded sources.');
+      if (!state.sourcePrivacySupported) throw new Error('Update the cloud service to support source removal.');
+      if (!state.epoch) throw new Error('Complete initial sync before clearing uploaded sources.');
+      const existing = state.pendingSourceRemoval;
+      const request: SourceRemovalRequest = existing ?? {
+        requestId: crypto.randomUUID(),
+        sourceRevision: state.sourceRevision ?? 0,
+      };
+      state.enabled = false;
+      state.sourcePrivacy = { context: false, urls: false };
+      state.pendingSourceRemoval = request;
+      await this.persist(owner, state);
+      return { request, epoch: state.epoch };
+    });
+    const reply = await this.client.request<{ cleared?: boolean; sourceRevision?: number }>(
+      '/api/v1/sources/clear',
+      'POST',
+      request,
+      epoch,
+    );
+    if (reply?.cleared !== true || reply.sourceRevision !== request.sourceRevision + 1) {
+      throw new Error('Invalid source removal reply.');
+    }
+    await this.serialize(async () => {
+      const current = await this.client.current();
+      if (this.owner !== owner || current?.origin !== connection.origin || current.credentials.userId !== connection.credentials.userId) {
+        throw new Error('Account connection changed.');
+      }
+      const state = await this.state(owner);
+      if (state.pendingSourceRemoval?.requestId !== request.requestId || state.pendingSourceRemoval?.sourceRevision !== request.sourceRevision) {
+        throw new Error('Source removal state changed.');
+      }
+      state.sourceRevision = reply.sourceRevision!;
+      delete state.pendingSourceRemoval;
+      state.sourcePrivacy = { context: false, urls: false };
+      state.enabled = false;
+      if (state.knownEvents) {
+        for (const key of Object.keys(state.knownEvents)) {
+          if (!Object.hasOwn(state.knownEvents, key)) continue;
+          state.knownEvents[key] = { sourceRevision: reply.sourceRevision!, context: '', url: '' };
+        }
+      }
+      await this.persist(owner, state);
+    });
   }
   async synchronize(readOnly = false): Promise<void> {
     if (this.flight) return this.flight;
@@ -620,6 +897,14 @@ export class CloudVocabulary {
         throw new Error('The server was restored. Your local data and queue are retained; restore requires review.');
       }
       state.epoch = account.epoch; state.failure = undefined;
+      state.sourcePrivacySupported = account.syncCapabilities.includes('source-privacy-v1');
+      if (typeof account.sourceRevision === 'number' && Number.isSafeInteger(account.sourceRevision) && account.sourceRevision >= 0) {
+        state.sourceRevision = account.sourceRevision;
+      } else if (state.sourceRevision === undefined) {
+        state.sourceRevision = 0;
+      }
+      if (typeof account.timezone === 'string' && account.timezone) state.timezone = account.timezone;
+      state.sourcePrivacy = clampSourcePrivacy(state.sourcePrivacy, account);
       const admissions = reviewAdmissions(account.timezone, account.reviewDay, account.reviewAdmissionIds);
       if (admissions) {
         const pending = state.outbox.filter(item => item.admissionDay === admissions.day);
@@ -696,8 +981,18 @@ export class CloudVocabulary {
           const state = await this.state(owner), current = state.entries.find(entry => entry.id === id)!;
           const byID = new Map(current.events.map((id, index) => [id, current.value.history[index]]));
           const records = events.map(event => {
+            writeKnownEvent(state, id, event.id, {
+              sourceRevision: state.sourceRevision ?? 0,
+              context: event.context ?? '',
+              url: event.url ?? '',
+            });
             const local = byID.get(event.id);
-            return local ?? { timestamp: event.timestamp, definition: event.definition, context: event.context ?? '', url: event.url ?? '' };
+            if (!local) return { timestamp: event.timestamp, definition: event.definition, context: event.context ?? '', url: event.url ?? '' };
+            return {
+              ...local,
+              context: local.context || event.context || '',
+              url: local.url || event.url || '',
+            };
           });
           const remoteIDs = new Set(events.map(event => event.id));
           for (const [id, record] of byID) if (!remoteIDs.has(id)) { events.push({ id, ...record, position: 0 }); records.push(record); }
@@ -708,20 +1003,44 @@ export class CloudVocabulary {
       }
       if (readOnly) return;
       for (let index = 0; index < 50 && this.owner === owner; index++) {
-        const item = await this.serialize(async () => {
+        const nextItem = await this.serialize(async () => {
           const state = await this.state(owner);
-          if (!state.enabled || state.snapshot || state.boundary !== undefined || state.history.length) return undefined;
-          const item = state.outbox[0]; if (!item || item.error || (item.retryAt ?? 0) > Date.now()) return undefined;
-          if (!item.body) {
-            const operation = structuredClone(item.operation);
-            if (versioned.has(operation.kind)) {
-              if (item.dependsOn || operation.baseVersion === undefined) throw new Error('The predecessor has not established this change’s version.');
+          if (!state.enabled || state.pendingSourceRemoval || state.snapshot || state.boundary !== undefined || state.history.length) return undefined;
+          const privacy = normalizeSourcePrivacy(state.sourcePrivacy);
+          const revision = state.sourceRevision ?? 0;
+          while (state.outbox.length) {
+            const item = state.outbox[0];
+            if (!item || item.error || (item.retryAt ?? 0) > Date.now()) return undefined;
+            if (!item.body) {
+              const sanitized = stripDisallowedSources(item.operation, privacy, revision);
+              if (!sanitized) {
+                settlePending(state, item, item.observedVersion ?? 0);
+                await this.persist(owner, state);
+                continue;
+              }
+              item.operation = sanitized;
+              const operation = structuredClone(item.operation);
+              if (versioned.has(operation.kind)) {
+                if (item.dependsOn || operation.baseVersion === undefined) throw new Error('The predecessor has not established this change’s version.');
+              }
+              requireUploadSize(operation);
+              item.body = JSON.stringify(operation); item.epoch = account.epoch;
+              await this.persist(owner, state);
+            } else {
+              const frozenOperation = JSON.parse(item.body) as WireOperation;
+              if (operationHasSources(frozenOperation) && !sourceWireAllowed(frozenOperation, privacy, revision, state.pendingSourceRemoval)) {
+                item.error = 'SOURCE_CONSENT_CHANGED';
+                state.enabled = false;
+                state.failure = 'SOURCE_CONSENT_CHANGED';
+                await this.persist(owner, state);
+                throw new BackendError(409, 'SOURCE_CONSENT_CHANGED', false);
+              }
             }
-            item.body = JSON.stringify(operation); item.epoch = account.epoch;
-            await this.persist(owner, state);
+            return structuredClone(item);
           }
-          return structuredClone(item);
+          return undefined;
         });
+        const item = nextItem;
         if (!item) break;
         let result: OperationResult;
         try { result = await this.client.request<OperationResult>('/api/v1/sync/operations', 'POST', undefined, item.epoch, item.body); }
@@ -752,6 +1071,7 @@ export class CloudVocabulary {
           const state = await this.state(owner), entry = state.entries.find(entry => entry.id === remote.id)!;
           // A retried operation may return a receipt older than the last change page.
           if (!entry.base || remote.version >= entry.base.version) entry.base = remote;
+          if (item.body) recordAcknowledgedEvents(state, JSON.parse(item.body) as WireOperation);
           settlePending(state, item, remote.version);
           await this.persist(owner, state);
         });
