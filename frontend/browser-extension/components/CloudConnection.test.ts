@@ -152,3 +152,58 @@ it('disables enabling sync when recovery is required and preserves the recovery 
   expect(container.textContent).toContain('Needs attention');
   expect(button('Archive changes')).toBeDefined();
 });
+
+it('renders opt-in source privacy switches off by default, gates URLs on context, and handles backfill and clear', async () => {
+  let status: CloudStatus = {
+    ...initial(),
+    enabled: true,
+    syncContext: false,
+    syncURLs: false,
+    sourceControlsAvailable: true,
+    sourceRemovalPending: false,
+  };
+  const send = vi.fn().mockImplementation(async request => {
+    if (request.type === 'CLOUD_SOURCE_PRIVACY') {
+      status = { ...status, syncContext: request.syncContext, syncURLs: request.syncContext && request.syncURLs };
+    }
+    if (request.type === 'CLOUD_CLEAR_SOURCES') {
+      status = { ...status, enabled: false, syncContext: false, syncURLs: false };
+    }
+    return { success: true, data: status };
+  });
+  const confirm = vi.fn().mockReturnValue(true);
+  vi.stubGlobal('confirm', confirm);
+  await mount(send);
+
+  const contextSwitch = container.querySelector<HTMLButtonElement>('[aria-labelledby="sync-context-label"]')!;
+  const urlsSwitch = container.querySelector<HTMLButtonElement>('[aria-labelledby="sync-urls-label"]')!;
+  expect(contextSwitch.getAttribute('aria-checked')).toBe('false');
+  expect(urlsSwitch.getAttribute('aria-checked')).toBe('false');
+  expect(urlsSwitch.disabled).toBe(true);
+  expect(button('Sync existing sources').disabled).toBe(true);
+
+  // Turning context on enables URL switch and backfill button.
+  contextSwitch.click(); await tick();
+  expect(send).toHaveBeenLastCalledWith({ type: 'CLOUD_SOURCE_PRIVACY', syncContext: true, syncURLs: false });
+  expect(contextSwitch.getAttribute('aria-checked')).toBe('true');
+  expect(urlsSwitch.disabled).toBe(false);
+  expect(button('Sync existing sources').disabled).toBe(false);
+
+  // Turning URLs on sends both true.
+  urlsSwitch.click(); await tick();
+  expect(send).toHaveBeenLastCalledWith({ type: 'CLOUD_SOURCE_PRIVACY', syncContext: true, syncURLs: true });
+  expect(urlsSwitch.getAttribute('aria-checked')).toBe('true');
+
+  // Backfill and clear require confirmation and send dedicated messages.
+  button('Sync existing sources').click(); await tick();
+  expect(send).toHaveBeenLastCalledWith({ type: 'CLOUD_BACKFILL_SOURCES' });
+
+  // Turning context off disables URLs too.
+  contextSwitch.click(); await tick();
+  expect(send).toHaveBeenLastCalledWith({ type: 'CLOUD_SOURCE_PRIVACY', syncContext: false, syncURLs: false });
+  expect(urlsSwitch.getAttribute('aria-checked')).toBe('false');
+  expect(urlsSwitch.disabled).toBe(true);
+
+  button('Clear uploaded sources').click(); await tick();
+  expect(send).toHaveBeenLastCalledWith({ type: 'CLOUD_CLEAR_SOURCES' });
+});

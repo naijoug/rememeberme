@@ -11,6 +11,7 @@ const status: CloudStatus = { connected: state !== 'signed-out',
   owner: ['account', 'paused', 'conflict'].includes(state) ? 'account:fixture' : 'anonymous',
   enabled: state === 'account', pending: state === 'conflict' ? 2 : 0,
   conflicts: state === 'conflict' ? 1 : 0, localWords: 3, archives: [], accountWords: 2, downloading: false,
+  syncContext: false, syncURLs: false, sourceControlsAvailable: true, sourceRemovalPending: false,
   ...(state === 'conflict' ? { failure: 'VERSION_CONFLICT' } : {}),
 };
 const plan: MigrationPreview = { token: 'a'.repeat(64), displayName: 'synthetic-reader', total: 3, copy: 2, skip: 1,
@@ -26,7 +27,7 @@ const accountWords: WordEntry[] = ['serendipity', 'meticulous'].map((word, index
   ] } }],
 }));
 const visibleWords = ref<WordEntry[]>(status.owner !== 'anonymous' ? accountWords : []);
-Object.defineProperty(globalThis, 'browser', { value: { runtime: { id: 'synthetic-preview', async sendMessage(input: { type: string; enabled?: boolean }) {
+Object.defineProperty(globalThis, 'browser', { value: { runtime: { id: 'synthetic-preview', async sendMessage(input: { type: string; enabled?: boolean; syncContext?: boolean; syncURLs?: boolean }) {
   if (input.type === 'CLOUD_PREVIEW_LOCAL') {
     status.owner = 'account:fixture';
     return { success: true, data: structuredClone(plan) };
@@ -35,6 +36,12 @@ Object.defineProperty(globalThis, 'browser', { value: { runtime: { id: 'syntheti
   if (['CLOUD_CONNECT','CLOUD_OPEN'].includes(input.type)) { status.connected = true; status.owner = 'account:fixture'; status.enabled = true; visibleWords.value = accountWords; }
   if (input.type === 'CLOUD_SYNC') status.pending = 0;
   if (input.type === 'CLOUD_ENABLE') status.enabled = input.enabled === true;
+  if (input.type === 'CLOUD_SOURCE_PRIVACY') {
+    status.syncContext = input.syncContext === true;
+    status.syncURLs = status.syncContext && input.syncURLs === true;
+  }
+  if (input.type === 'CLOUD_BACKFILL_SOURCES') status.notice = 'Queued historical sources for sync.';
+  if (input.type === 'CLOUD_CLEAR_SOURCES') { status.syncContext = false; status.syncURLs = false; status.enabled = false; status.notice = 'Uploaded sources cleared.'; }
   if (input.type === 'CLOUD_DISCONNECT') { visibleWords.value = []; status.enabled = false; status.connected = false; status.owner = 'anonymous'; status.notice = 'Disconnected on this device. Server revocation could not be confirmed.'; }
   return { success: true, data: structuredClone(status) };
 } } } });

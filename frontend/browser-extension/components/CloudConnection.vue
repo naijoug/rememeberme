@@ -19,7 +19,10 @@ const syncState = computed(() => {
   if (status.value.pending) return 'Uploading changes…';
   return 'Up to date';
 });
-const syncDisabled = computed(() => busy.value || (!status.value?.enabled && needsRecovery.value));
+const syncDisabled = computed(() => busy.value || (!status.value?.enabled && (needsRecovery.value || Boolean(status.value?.sourceRemovalPending))));
+const sourceControlsDisabled = computed(() => busy.value || !accountSelected.value || !status.value?.sourceControlsAvailable || needsRecovery.value || Boolean(status.value?.sourceRemovalPending));
+const syncContextEnabled = computed(() => Boolean(status.value?.syncContext));
+const syncURLsEnabled = computed(() => syncContextEnabled.value && Boolean(status.value?.syncURLs));
 
 async function action(type: string, extra: Record<string, unknown> = {}) {
   if (busy.value) return; busy.value = true; error.value = '';
@@ -61,6 +64,24 @@ async function copyLocal() {
   if (!plan || busy.value) return;
   if (confirm(`Copy ${plan.copy} new words to GitHub account @${plan.displayName}? Skip ${plan.skip} existing words without changing their counts. Context and source URLs remain local. The original local vocabulary is retained. ${status.value?.enabled ? 'New words will sync automatically.' : 'Resume sync to upload the new words.'}`)) {
     await action('CLOUD_COPY_LOCAL', { previewToken: plan.token });
+  }
+}
+async function toggleSyncContext() {
+  const nextContext = !syncContextEnabled.value;
+  await action('CLOUD_SOURCE_PRIVACY', { syncContext: nextContext, syncURLs: nextContext ? syncURLsEnabled.value : false });
+}
+async function toggleSyncURLs() {
+  if (!syncContextEnabled.value) return;
+  await action('CLOUD_SOURCE_PRIVACY', { syncContext: true, syncURLs: !syncURLsEnabled.value });
+}
+async function backfillSources() {
+  if (confirm('Upload enabled contexts and URLs from this device for existing cloud records? Counts and review schedules stay unchanged.')) {
+    await action('CLOUD_BACKFILL_SOURCES');
+  }
+}
+async function clearSources() {
+  if (confirm('Remove all uploaded contexts and URLs from cloud history across this account and turn both source switches off? Local sources and exported backups remain. Sync stays paused.')) {
+    await action('CLOUD_CLEAR_SOURCES');
   }
 }
 async function recoverCloud() {
@@ -145,6 +166,42 @@ onUnmounted(() => { stopped = true; clearInterval(statusTimer); });
         </div>
         <p id="sync-help" class="section-note">{{ status.enabled ? 'New words sync automatically across your devices.' : 'Paused. Your account words stay visible and saved on this device.' }}</p>
         <p v-if="needsRecovery" id="sync-recovery-hint" class="section-note">Review recovery options before enabling sync.</p>
+      </section>
+
+      <section v-if="accountSelected" class="settings-section" aria-labelledby="source-privacy-heading">
+        <h3 id="source-privacy-heading">Source privacy</h3>
+        <div class="settings-group">
+          <div class="setting-row">
+            <span id="sync-context-label">Sync encounter contexts</span>
+            <button class="sync-switch" type="button" role="switch" :aria-checked="syncContextEnabled"
+              aria-labelledby="sync-context-label" aria-describedby="source-privacy-help"
+              :disabled="sourceControlsDisabled" @click="toggleSyncContext">
+              <span class="switch-thumb" aria-hidden="true" />
+            </button>
+          </div>
+          <div class="setting-row">
+            <span id="sync-urls-label">Sync source URLs</span>
+            <button class="sync-switch" type="button" role="switch" :aria-checked="syncURLsEnabled"
+              aria-labelledby="sync-urls-label" aria-describedby="source-privacy-help"
+              :disabled="sourceControlsDisabled || !syncContextEnabled" @click="toggleSyncURLs">
+              <span class="switch-thumb" aria-hidden="true" />
+            </button>
+          </div>
+          <button v-if="status.sourceControlsAvailable" class="setting-row row-action"
+            :disabled="sourceControlsDisabled || !syncContextEnabled" @click="backfillSources">
+            <span>Sync existing sources</span><NavArrowRight class="row-chevron" width="16" height="16" aria-hidden="true" />
+          </button>
+          <button v-if="status.sourceControlsAvailable" class="setting-row row-action disconnect-action"
+            :disabled="busy || needsRecovery" @click="clearSources">
+            <span>{{ status.sourceRemovalPending ? 'Retry uploaded source removal' : 'Clear uploaded sources' }}</span>
+            <NavArrowRight class="row-chevron" width="16" height="16" aria-hidden="true" />
+          </button>
+        </div>
+        <p id="source-privacy-help" class="section-note">
+          <template v-if="status.sourceRemovalPending">Source removal is awaiting confirmation. Sync stays paused until removal finishes.</template>
+          <template v-else-if="!status.sourceControlsAvailable">Off by default. Update the cloud service to enable optional context and URL sync.</template>
+          <template v-else>Off by default. Sources may contain private webpage text and HTTP(S) addresses without credentials. Turning a switch off keeps local copies.</template>
+        </p>
       </section>
 
       <section v-if="status.localWords" class="settings-section" aria-labelledby="local-heading">

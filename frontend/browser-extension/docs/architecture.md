@@ -10,7 +10,7 @@ Device schedules live alongside the entry, outside the exported word value. Acco
 
 ## Study preferences, page access and reminders
 
-The top-level popup receives owner and study metadata with `GET_WORDS`. `STUDY_EDIT` checks the active scope before changing local preferences on the entry. Sense and example choices use encounter IDs, and confirmed form links use entry IDs. These preferences stay outside the JSON word value, sync payloads and copies into an account. Anki normally uses the review example selector. For a history match the popup passes the matched record index to both preview and download, bypassing the pin and twenty-record window. Filtered practice passes sampled IDs and entry versions to the existing owner-scoped practice transaction.
+The top-level popup receives owner and study metadata with `GET_WORDS`. `STUDY_EDIT` checks the active scope before changing local preferences on the entry. Sense and example choices use encounter IDs, and confirmed form links use entry IDs. These preferences stay outside `entry.value`, cloud sync payloads and copies into an account; `services/study-backup.ts` serializes them as an optional additive `study` object (index-keyed `pinned`, `senses`, `sentences` and normalized-word `linked`) in JSON backups and restores them on import with strict schema and prototype-pollution validation while remaining backward compatible with backups lacking `study`. Anki normally uses the review example selector. For a history match the popup passes the matched record index to both preview and download, bypassing the pin and twenty-record window. Filtered practice passes sampled IDs and entry versions to the existing owner-scoped practice transaction.
 
 `SITE_DUE_WORDS` checks the top frame, tab, hostname and opt-in before and after reading due spellings. The isolated content script marks matches using an overlay in a closed shadow root. It does not rewrite article text. Highlighting can reveal study interests to anyone seeing the screen. `VIDEO_CUES` reads nearby captions on demand. `VIDEO_SAVE` checks the active tab and site policy on both sides of lookup and uses the captured owner's writer.
 
@@ -20,7 +20,7 @@ The top-level popup receives owner and study metadata with `GET_WORDS`. `STUDY_E
 
 `SentenceEditor.vue` lives in the vocabulary popup. Its `STUDY_EDIT` request carries the encounter ID, the previous copy and the replacement text, or `null` to restore. The background checks the active scope, entry, event and expected previous copy before writing. The presentation layer and background use the same whole-term matcher and length bound. Edited and imported text render as text nodes.
 
-`preferences.sentences` is an optional map keyed by encounter ID. `review-examples.ts` prefers this copy for the selected encounter. Both Anki preview and download honor the sentence opt-in. History, search and JSON use the unchanged encounter. The regular webpage word lookup omits study preferences. Neither editing nor restoring creates an outbox operation or a review event.
+`preferences.sentences` is an optional map keyed by encounter ID. `review-examples.ts` prefers this copy for the selected encounter. Both Anki preview and download honor the sentence opt-in. History and search use the unchanged encounter; JSON backups preserve the unchanged encounter alongside the optional `study` block. The regular webpage word lookup omits study preferences. Neither editing nor restoring creates an outbox operation or a review event.
 
 ### Single-article practice
 
@@ -259,14 +259,20 @@ restarts; history positions restore source ordering. Conditional reset/delete/me
 versions are captured with local intent, never silently rebased onto a pulled
 remote version or an additive acknowledgment containing unseen edits.
 
-Contexts/URLs are retained locally and omitted from outgoing operations regardless
-of another device's consent. Cloud source removal preserves these private copies.
+Contexts/URLs are retained locally and omitted from outgoing operations by default,
+even if another device enabled source sync. Opt-in source sync (`services/source-privacy.ts`)
+stores per-device `syncContext` / `syncURLs` preferences (clamped by server state on
+`/api/v1/me`, with `syncURLs` requiring `syncContext` and HTTP(S)-only URLs without
+embedded credentials), stamps `sourceRevision` on source-bearing `record`,
+`importHistory` and `enrichSource` operations, enforces pre-send consent checks
+(`sourceWireAllowed` / `stripDisallowedSources`), and supports idempotent
+`/api/v1/sources/clear` removal while preserving private local copies.
 A server epoch change or unresolved permanent operation conflict pauses sending. Confirmed
 Archive changes and use cloud vocabulary saves the full old partition/queue and
 the fresh checkpoint in one transaction, downloads cloud state and stays paused.
-Recovery JSON exports contain vocabulary only; old requests are never replayed.
+Recovery JSON exports contain vocabulary (and any local `study` preferences); old requests are never replayed.
 Mac offers more granular merge/separate-copy choices. Full website UI, extension
-review editing, source upload controls, phrase lookup, large-store optimization and
+review editing, phrase lookup, large-store optimization and
 hosted/installed-client acceptance remain pending. The older Cloudflare plan is
 historical design context; [Tencent deployment](../../../backend/docs/tencent-deployment.md)
 is the current backend target.
