@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { WordEntry } from '~/types';
-import type { PracticeMode, PracticeView } from '~/types/practice';
+import type { PracticeArticle, PracticeMode, PracticeView } from '~/types/practice';
 import { PracticeClient } from '~/services/practice-client';
 import { MAX_PRACTICE_WORDS } from '~/services/practice-engine';
 import { practiceEntryVersion } from '~/services/practice-source';
-import { practiceGroups, samplePractice } from '~/services/practice-selection';
+import { pagePracticeWords, practiceGroups, samplePractice, type PracticeCandidate } from '~/services/practice-selection';
+import { siteHostname } from '~/services/site-settings';
 
 const props = defineProps<{ words: WordEntry[]; owner: string }>();
 const dialog = ref<HTMLDialogElement>(), cancel = ref<HTMLButtonElement>();
@@ -14,7 +15,9 @@ const groups = shallowRef(practiceGroups([]));
 const hosts = computed(() => [...groups.value.sites.keys()].sort());
 const scope = ref<'all' | 'today' | 'site'>('all'), hostname = ref('');
 const mode = ref<PracticeMode>('copy');
-const selected = computed(() => scope.value === 'site' ? groups.value.sites.get(hostname.value) ?? [] : groups.value[scope.value]);
+const page = shallowRef<{ host: string; words: PracticeCandidate[]; anchor: PracticeArticle }>();
+const selected = computed(() => page.value?.words ??
+  (scope.value === 'site' ? groups.value.sites.get(hostname.value) ?? [] : groups.value[scope.value]));
 const confirming = ref(false), saving = ref(false), problem = ref(''), pending = ref(false);
 let client: PracticeClient, generation = 0;
 const stale = '词库或练习已变更，请关闭后重新筛选。';
@@ -23,6 +26,7 @@ function invalidate() {
   generation++;
   target.value = undefined;
   confirming.value = false;
+  page.value = undefined;
   groups.value = practiceGroups([]);
 }
 onUnmounted(invalidate);
@@ -34,7 +38,7 @@ function close() {
   invalidate();
   dialog.value?.close();
 }
-async function open() {
+async function open(article?: PracticeArticle & { url: string }) {
   if (!props.owner || dialog.value?.open) return;
   const id = ++generation;
   scope.value = 'all';
@@ -47,13 +51,19 @@ async function open() {
     if (client.pending) { pending.value = true; return; }
     const view = await client.get();
     if (id !== generation) return;
-    if (view.owner !== props.owner || props.words.some(w => w.owner !== undefined && w.owner !== view.owner)) {
+    if (view.owner !== props.owner || props.words.some(w => (w.owner !== undefined && w.owner !== view.owner)
+      || (w.study && w.study.scope !== view.scope))) {
       problem.value = stale;
       return;
     }
     if (view.blocked || view.corrupt) { problem.value = view.blocked || '请先在设置中修复练习记录。'; return; }
-    groups.value = practiceGroups(props.words);
-    hostname.value = hosts.value[0] ?? '';
+    if (article) {
+      const { url, entryId, eventId } = article;
+      page.value = { host: siteHostname(url) ?? '', words: pagePracticeWords(props.words, url), anchor: { entryId, eventId } };
+    } else {
+      groups.value = practiceGroups(props.words);
+      hostname.value = hosts.value[0] ?? '';
+    }
     target.value = view;
   } catch {
     if (id === generation) problem.value = '无法读取练习进度，请稍后重试。';
@@ -90,6 +100,7 @@ async function start(event: MouseEvent) {
     const result = await client.command(view, {
       kind: 'start', mode: mode.value, replace: confirming.value,
       entryIds: entries.map(w => w.id), entryVersions: entries.map(practiceEntryVersion),
+      ...(page.value ? { article: page.value.anchor } : {}),
     });
     if (id !== generation) return;
     if (!result.session || result.owner !== props.owner || result.scope !== view.scope) { problem.value = stale; return; }
@@ -109,15 +120,21 @@ async function start(event: MouseEvent) {
 </script>
 
 <template>
-  <button type="button" class="rm-text-action" aria-haspopup="dialog" :disabled="!owner || !words.length" @click="open">筛选练习</button>
+  <slot :open-page="open">
+    <button type="button" class="rm-text-action" aria-haspopup="dialog" :disabled="!owner || !words.length" @click="open()">筛选练习</button>
+  </slot>
   <dialog ref="dialog" class="filtered-practice" aria-labelledby="filtered-title" @cancel.prevent="close">
-    <h2 id="filtered-title">{{ confirming && !problem && !pending ? '替换未完成的练习？' : '筛选练习' }}</h2>
+    <h2 id="filtered-title">{{ confirming && !problem && !pending ? '替换未完成的练习？' : page ? '只练这篇' : '筛选练习' }}</h2>
     <p v-if="problem" role="alert">{{ problem }}</p>
     <p v-else-if="pending" role="alert">上次保存结果未知，请先恢复练习进度。</p>
     <p v-else-if="!target" role="status">正在读取练习进度…</p>
     <p v-else-if="confirming" role="alert">开始新一轮会替换当前词库中尚未完成的练习。已保存的单词不受影响。</p>
     <template v-else>
-      <label>练习范围
+      <div v-if="page" class="page-source">
+        <strong>{{ page.host }}</strong>
+        <p>本页共保存 {{ selected.length }} 个可练习的词，已去重。</p>
+      </div>
+      <label v-else>练习范围
         <select v-model="scope" :disabled="saving">
           <option value="all">当前结果（{{ groups.all.length }}）</option>
           <option value="today">今天保存（{{ groups.today.length }}）</option>
@@ -129,6 +146,7 @@ async function start(event: MouseEvent) {
           <option v-for="host in hosts" :key="host" :value="host">{{ host }}（{{ groups.sites.get(host)?.length }}）</option>
         </select>
       </label>
+      <p v-if="scope === 'site'">想只练一篇？展开单词的保存记录，选择「只练这篇」。</p>
       <fieldset :disabled="saving">
         <legend>练习模式</legend>
         <label><input v-model="mode" type="radio" name="practice-mode" value="copy" /> 看词跟写</label>
@@ -155,6 +173,8 @@ async function start(event: MouseEvent) {
 .filtered-practice[open] { display: grid; gap: 14px; }
 .filtered-practice > label { min-width: 0; }
 .filtered-practice::backdrop { background: var(--rm-overlay); }
+.page-source { padding: 12px; border-radius: 8px; background: var(--rm-soft); overflow-wrap: anywhere; }
+.page-source p { margin-top: 4px; font-size: 13px; }
 h2 { font-size: 18px; }
 select {
   display: block; width: 100%; margin-top: 5px; padding: 8px;

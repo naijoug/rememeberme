@@ -181,12 +181,13 @@ export class CloudVocabulary {
             return { scope, dueCount: 0, newCount: 0, blocked: '请先在设置中完成账号同步，再开始复习。' };
           }
           const pending = new Set(state.outbox.map(item => item.operation.entryId));
-          const view = reviewQueue(state.entries, scope, now, admissions, pending, account);
+          const view = reviewQueue(state.entries, scope, now, admissions, pending, account,
+            message.type === 'REVIEW_RETRY' ? message : undefined);
           if (!view.card && pending.size) view.blocked = '部分单词正在等待同步，请稍后重新加载。';
           return view;
         };
         const current = queue();
-        if (message.type === 'REVIEW_GET') return { writes: [], result: current };
+        if (message.type !== 'REVIEW_ANSWER') return { writes: [], result: current };
         const card = current.card;
         if (!card || message.scope !== scope || card.entryId !== message.entryId || card.version !== message.version) {
           throw new Error('The review queue changed. Refresh before answering.');
@@ -302,6 +303,7 @@ export class CloudVocabulary {
           study: includeStudy ? {
             scope: `${this.boot}:${this.generation}`, events: entry.events, senses: entry.preferences?.senses ?? {},
             linked: entry.preferences?.linked ?? [], pinned: entry.preferences?.pinned,
+            sentences: entry.preferences?.sentences,
           } : undefined,
           currentDefinition: state.outbox.filter(item => item.operation.entryId === entry.id
             && ['create', 'seed', 'edit', 'legacyMerge'].includes(item.operation.kind))

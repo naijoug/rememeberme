@@ -94,6 +94,50 @@ function grade(view: ReviewView): ReviewMessage {
 }
 const loadReview = { type: 'REVIEW_GET' } as const;
 
+it('keeps a local learning sentence through restart, count reset and reordering without changing JSON or the account', async () => {
+  const f = fixture(), db = new VocabularyDB(crypto.randomUUID());
+  const store = new CloudVocabulary(db, f.client);
+  await store.saveWord('synthetic', definition, 'Original synthetic text.', 'https://a.test', 10);
+  const before = await store.exportData();
+  const [entry] = await store.getAllWords(true);
+  const sentence = 'Edited synthetic text.';
+  const edit = { type: 'STUDY_EDIT', entryId: entry.id!, scope: entry.study!.scope,
+    edit: { kind: 'sentence', event: entry.study!.events[0], sentence, previous: null } } as const;
+  await store.changeStudy(edit);
+  expect(await store.exportData()).toBe(before);
+  expect(JSON.stringify(await store.getWord('synthetic'))).not.toContain(sentence);
+  const reopened = new CloudVocabulary(db, f.client);
+  await reopened.resetCount('synthetic');
+  await reopened.importData(JSON.stringify(legacy));
+  const [updated] = await reopened.getAllWords(true);
+  expect(updated.study?.events[1]).toBe(edit.edit.event);
+  expect(updated.study?.sentences?.[edit.edit.event]).toBe(sentence);
+  expect((await reopened.review(loadReview)).card?.examples[0].sentence).toBe(sentence);
+  await reopened.activateAccount();
+  await expect(reopened.changeStudy(edit)).rejects.toThrow('changing vocabulary');
+  expect(JSON.stringify(await reopened.getAllWords(true))).not.toContain(sentence);
+  expect(f.calls.join('')).not.toContain(sentence);
+});
+
+it('keeps account example edits out of sync operations and review events', async () => {
+  const f = fixture(), store = new CloudVocabulary(new VocabularyDB(crypto.randomUUID()), f.client);
+  await store.activateAccount();
+  await store.saveWord('synthetic', definition, 'Original synthetic text.', 'https://a.test', 10);
+  await store.synchronize();
+  const [entry] = await store.getAllWords(true);
+  const sentence = 'My private synthetic example.';
+  const before = f.calls.length;
+  await store.changeStudy({ type: 'STUDY_EDIT', entryId: entry.id!, scope: entry.study!.scope,
+    edit: { kind: 'sentence', event: entry.study!.events[0], sentence, previous: null } });
+  expect((await store.status()).pending).toBe(0);
+  const view = await store.review(loadReview);
+  expect(view.card?.examples[0].sentence).toBe(sentence);
+  await store.review(grade(view));
+  expect(f.calls.length).toBe(before + 1);
+  expect(f.calls.join('')).not.toContain(sentence);
+  expect(await store.exportData()).not.toContain(sentence);
+});
+
 it('orders due cards before new cards and grades atomically across restarts without changing backups', async () => {
   const clock = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
   try {
@@ -124,6 +168,56 @@ it('orders due cards before new cards and grades atomically across restarts with
   } finally { clock.mockRestore(); }
 });
 
+it('reopens the next example without changing admission, schedule, preferred example or backup', async () => {
+  const store = new CloudVocabulary(new VocabularyDB(crypto.randomUUID()), fixture().client);
+  await store.saveWord('charge', definition, 'They charge a fee.', 'https://fee.test', 1);
+  await store.saveWord('charge', definition, 'Please charge the battery.', 'https://power.test', 2);
+  const [entry] = await store.getAllWords(true);
+  await store.changeStudy({ type: 'STUDY_EDIT', scope: entry.study!.scope, entryId: entry.id!,
+    edit: { kind: 'pin', event: entry.study!.events[0], enabled: true } });
+  const first = await store.review(loadReview);
+  expect(first.card?.examples[0].sentence).toBe('They charge a fee.');
+  const retry = { type: 'REVIEW_RETRY', scope: first.scope, entryId: entry.id!, version: 1 } as const;
+  expect((await store.review(retry)).retryCard).toBeUndefined();
+  const before = await store.exportData();
+  const after = await store.review({ ...retry, type: 'REVIEW_ANSWER', result: 'forgot', version: 0 });
+  const second = await store.review(retry);
+  expect(second.retryCard?.examples[0].sentence).toBe('Please charge the battery.');
+  expect(second.retryCard?.examples[1].sentence).toBe('They charge a fee.');
+  expect(await store.review(retry)).toEqual(second);
+  expect(await store.review(loadReview)).toEqual(after);
+  expect(await store.exportData()).toEqual(before);
+  expect((await store.getAllWords(true))[0].study?.pinned).toBe(entry.study!.events[0]);
+  for (const patch of [{ scope: 'other' }, { version: 2 }, { entryId: 'gone' }]) {
+    expect((await store.review({ ...retry, ...patch })).retryCard).toBeUndefined();
+  }
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(after.nextDueAt!);
+  try {
+    const due = await store.review(retry);
+    expect(due.retryCard).toBeUndefined();
+    expect(due.card?.examples[0].sentence).toBe('They charge a fee.');
+  } finally { clock.mockRestore(); }
+  await store.deleteWord('charge');
+  expect((await store.review(retry)).retryCard).toBeUndefined();
+});
+
+it('reads only synced retry cards and sends no extra operation or admission', async () => {
+  const f = fixture(), store = new CloudVocabulary(new VocabularyDB(crypto.randomUUID()), f.client);
+  await store.activateAccount();
+  await store.saveWord('synthetic', definition, 'A synthetic example.', '');
+  await store.synchronize();
+  const first = await store.review(loadReview);
+  const retry = { type: 'REVIEW_RETRY', scope: first.scope, entryId: first.card!.entryId, version: 1 } as const;
+  await store.review({ ...retry, type: 'REVIEW_ANSWER', version: 0, result: 'fuzzy' });
+  const count = f.calls.length;
+  expect((await store.review(retry)).retryCard?.word).toBe('synthetic');
+  expect(f.calls).toHaveLength(count);
+  expect(f.admissions).toHaveLength(1);
+  expect(f.states.get(retry.entryId)?.reviewVersion).toBe(1);
+  await store.setEnabled(false);
+  expect((await store.review(retry)).retryCard).toBeUndefined();
+});
+
 it('limits new cards to twenty per day even if an admitted word is deleted', async () => {
   const store = new CloudVocabulary(new VocabularyDB(crypto.randomUUID()), fixture().client);
   await store.importData(JSON.stringify(Array.from({ length: 21 }, (_, i) => ({ ...legacy[0], word: 'item' + String.fromCharCode(97 + i) }))));
@@ -132,6 +226,11 @@ it('limits new cards to twenty per day even if an admitted word is deleted', asy
   for (let n = 20; n; n--) {
     expect(view.newCount).toBe(n);
     view = await store.review(grade(view));
+    if (n === 20) {
+      const retry = await store.review({ type: 'REVIEW_RETRY', scope: view.scope, entryId: firstId, version: 1 });
+      expect(retry.newCount).toBe(19);
+      expect(retry.retryCard?.entryId).toBe(firstId);
+    }
   }
   await store.deleteWord(firstId);
   expect((await store.review(loadReview)).card).toBeUndefined();

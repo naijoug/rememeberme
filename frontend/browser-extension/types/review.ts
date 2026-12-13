@@ -24,9 +24,13 @@ export interface ReviewView {
   newCount: number;
   nextDueAt?: number;
   card?: ReviewCard;
+  retryCard?: ReviewCard;
   blocked?: string;
 }
 
+export type ReviewRetry = { type: 'REVIEW_RETRY'; scope: string; entryId: string; version: number };
+
 export type ReviewMessage =
   | { type: 'REVIEW_GET' }
+  | ReviewRetry
   | { type: 'REVIEW_ANSWER'; scope: string; entryId: string; version: number; result: ReviewGrade };

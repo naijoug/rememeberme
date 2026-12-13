@@ -50,6 +50,7 @@ export interface StudyDetails {
   events: string[];
   pinned?: string;
   senses: Record<string, string>;
+  sentences?: Record<string, string>;
   linked: string[];
 }
 

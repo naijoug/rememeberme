@@ -1,5 +1,5 @@
 import type { StudyEntry } from './study';
-import type { ReviewGrade, ReviewView } from '~/types/review';
+import type { ReviewGrade, ReviewRetry, ReviewView } from '~/types/review';
 import { id, nextVersion, nextReview, review, type WireEntry, type WireReview } from '../../../contracts/api-v1';
 import { isDefinition } from './definition-utils';
 import { reviewContent } from './review-examples';
@@ -38,9 +38,9 @@ export function answerLocalReview(entry: ReviewEntry, result: ReviewGrade, at: n
 
 // Keep the original vocabulary and JSON backup representation separate from scheduling.
 export function reviewQueue(entries: ReviewEntry[], scope: string, now: number, admissions: ReviewAdmissions,
-  pending: Set<string>, account: boolean): ReviewView {
+  pending: Set<string>, account: boolean, retry?: ReviewRetry): ReviewView {
   const view: ReviewView = { scope, dueCount: 0, newCount: 0 };
-  let firstDue: ReviewEntry | undefined, firstNew: ReviewEntry | undefined;
+  let firstDue: ReviewEntry | undefined, firstNew: ReviewEntry | undefined, retryEntry: ReviewEntry | undefined;
   let earliest = Infinity;
   for (const entry of entries) {
     if (entry.deleted || entry.base?.deleted || pending.has(entry.id) || (account && !entry.base)) continue;
@@ -54,6 +54,7 @@ export function reviewQueue(entries: ReviewEntry[], scope: string, now: number, 
     if (!review(schedule)) throw new Error('Invalid review schedule.');
     if (schedule.dueAtMs > now) {
       view.nextDueAt = Math.min(view.nextDueAt ?? Infinity, schedule.dueAtMs);
+      if (retry?.scope === scope && retry.entryId === entry.id) retryEntry = entry;
       continue;
     }
     view.dueCount++;
@@ -64,15 +65,21 @@ export function reviewQueue(entries: ReviewEntry[], scope: string, now: number, 
   }
   view.newCount = Math.min(view.newCount, Math.max(0, 20 - admissions.ids.length));
   const entry = firstDue ?? (view.newCount ? firstNew : undefined);
-  if (entry) {
+  function project(entry: ReviewEntry, isNew: boolean, retrying = false) {
     const currentDefinition = entry.base?.definition;
     const version = account ? entry.base!.reviewVersion : entry.localReview?.version ?? 0;
     const study = entry.preferences && { ...entry.preferences, events: entry.events, scope };
     const content = reviewContent({ ...entry.value, study, currentDefinition: isDefinition(currentDefinition) ? currentDefinition : undefined });
-    // Use another saved sentence on the next review, stable across refreshes.
+    // A retry previews the next example, including when the normal prompt is pinned.
     const examples = content.examples;
-    if (!study?.pinned && examples.length > 1) examples.push(...examples.splice(0, version % examples.length));
-    view.card = { entryId: entry.id, version, isNew: !firstDue, ...content };
+    const offset = study?.pinned ? Number(retrying) : version;
+    if (examples.length > 1) examples.push(...examples.splice(0, offset % examples.length));
+    return { entryId: entry.id, version, isNew, ...content };
+  }
+  if (entry) view.card = project(entry, !firstDue);
+  if (!firstDue && retryEntry && retry) {
+    const version = account ? retryEntry.base!.reviewVersion : retryEntry.localReview?.version;
+    if (version === retry.version) view.retryCard = project(retryEntry, false, true);
   }
   return view;
 }

@@ -180,6 +180,100 @@ it('ignores double clicks and a delayed read that predates a grade', async () =>
   expect(dialog.textContent).toContain('今日复习已完成');
 });
 
+const retryCard = { ...due, version: 4, examples: [...due.examples].reverse() };
+
+it('offers a single optional retry after due words and keeps new words opt-in', async () => {
+  vi.mocked(answerReview).mockResolvedValueOnce(fresh);
+  await mount();
+  await click('原句填空');
+  await click('揭晓答案');
+  await click('忘了');
+  expect(dialog.querySelector('.round-summary')?.textContent).toContain('1忘了');
+  expect(button('学习新词')).toBeDefined();
+  vi.mocked(getReview).mockResolvedValueOnce({ ...fresh, retryCard }).mockResolvedValue(fresh);
+  await click('再练 1 个词');
+  expect(getReview).toHaveBeenLastCalledWith({ type: 'REVIEW_RETRY', entryId: 'one', scope: 'local', version: 4 });
+  expect(dialog.textContent).toContain('Please ____ the battery.');
+  expect(dialog.innerHTML).not.toMatch(/charge|充电|orbit|href/i);
+  await click('揭晓答案');
+  expect(dialog.textContent).toContain('充电');
+  expect(dialog.textContent).not.toMatch(/忘了|模糊|记得/);
+  await click('想起来了');
+  expect(dialog.textContent).toContain('已重练 1 词，想起 1 词');
+  expect(dialog.textContent).not.toMatch(/再练|队列已更新|orbit/);
+  expect(answerReview).toHaveBeenCalledOnce();
+  await click('学习新词');
+  expect(dialog.textContent).toContain('orbit');
+  await click('揭晓答案');
+  await click('记得');
+  expect(dialog.textContent).not.toContain('再练');
+  expect(dialog.querySelector('.round-summary')?.textContent).toContain('1记得');
+  await click('完成');
+  vi.mocked(getReview).mockResolvedValue(done);
+  await click('今日复习');
+  expect(dialog.querySelector('.round-summary')).toBeNull();
+  expect(dialog.textContent).not.toContain('重练');
+});
+
+it('skips a removed entry and never grades a retry, including when still forgotten', async () => {
+  vi.mocked(answerReview).mockResolvedValueOnce(fresh);
+  await mount();
+  await click('今日复习');
+  await click('揭晓答案');
+  await click('忘了');
+  await click('学习新词');
+  await click('揭晓答案');
+  await click('模糊');
+  vi.mocked(getReview).mockResolvedValueOnce(done)
+    .mockResolvedValueOnce({ ...done, retryCard: { ...fresh.card!, isNew: false, version: 1 } })
+    .mockResolvedValue(done);
+  await click('再练 2 个词');
+  expect(dialog.textContent).toContain('已跳过');
+  expect(dialog.textContent).toContain('orbit');
+  expect(dialog.textContent).not.toMatch(/charge|轨道/);
+  await click('揭晓答案');
+  await click('还没想起');
+  expect(dialog.textContent).toContain('已重练 1 词，想起 0 词');
+  expect(dialog.textContent).not.toContain('再练');
+  expect(answerReview).toHaveBeenCalledTimes(2);
+});
+
+it('interrupts retries for due words and discards all round state on owner switch', async () => {
+  await mount();
+  await click('今日复习');
+  await click('揭晓答案');
+  await click('模糊');
+  vi.mocked(getReview).mockResolvedValue({ ...done, retryCard });
+  await click('再练');
+  await click('揭晓答案');
+  await update({ ...initial, card: { ...due, entryId: 'next', word: 'newlydue' } });
+  expect(dialog.textContent).toContain('newlydue');
+  expect(dialog.textContent).not.toContain('充电');
+  await click('揭晓答案');
+  await click('记得');
+  vi.mocked(getReview).mockResolvedValue({ ...done, retryCard });
+  await click('再练');
+  await update({ ...done, scope: 'other' });
+  expect(dialog.open).toBe(false);
+  await click('今日复习');
+  expect(dialog.textContent).not.toMatch(/再练|charge|忘了/);
+});
+
+it('ignores late retry reads after returning to the vocabulary list', async () => {
+  await mount();
+  await click('今日复习');
+  await click('揭晓答案');
+  await click('忘了');
+  let finish!: (view: ReviewView) => void;
+  vi.mocked(getReview).mockReturnValueOnce(new Promise(resolve => { finish = resolve; })).mockResolvedValue(done);
+  await click('再练');
+  await click('返回词库');
+  finish({ ...done, retryCard });
+  await settle();
+  await click('今日复习');
+  expect(dialog.textContent).not.toMatch(/再练|charge|忘了/);
+});
+
 it('discards a previous owner’s late answer and resets new-word consent on scope changes', async () => {
   vi.mocked(getReview).mockResolvedValue(fresh);
   await mount();
@@ -226,13 +320,15 @@ it('locks the old card until a lost answer has been reconciled, even if another 
   let finish!: (view: ReviewView) => void;
   vi.mocked(answerReview).mockRejectedValueOnce(new Error('lost reply'));
   vi.mocked(getReview).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-  await click('记得');
+  await click('忘了');
   expect(dialog.textContent).toContain('未能确认评分');
   expect(dialog.textContent).not.toMatch(/charge|记得|揭晓答案/);
   await update(done);
   finish(initial);
   await settle();
   expect(dialog.textContent).toContain('今日复习已完成');
+  expect(dialog.textContent).not.toContain('再练');
+  expect(dialog.querySelector('.round-summary')).toBeNull();
   expect(answerReview).toHaveBeenCalledOnce();
 });
 

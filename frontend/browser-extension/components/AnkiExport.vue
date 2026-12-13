@@ -1,22 +1,27 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { NavArrowLeft } from '@iconoir/vue';
-import { ankiFields, ankiFile } from '~/services/anki';
+import { NavArrowLeft, NavArrowRight } from '@iconoir/vue';
+import { ankiFields, ankiFile, type ExportMatches } from '~/services/anki';
 import type { WordEntry } from '~/types';
 
-const props = defineProps<{ words: WordEntry[] }>();
+const props = defineProps<{ words: WordEntry[]; matches?: ExportMatches }>();
 const dialog = ref<HTMLDialogElement>();
 const visible = ref(false);
 const selected = ref(new Set<string>());
 const options = ref({ sentence: false, source: false });
 const cards = computed(() => props.words.filter(word => word.id && selected.value.has(word.id)));
-const preview = computed(() => cards.value.length ? ankiFields(cards.value[0], options.value) : []);
+const position = ref(0);
+const current = computed(() => cards.value[position.value]);
+const hit = computed(() => current.value && props.matches?.get(current.value.id ?? current.value.word));
+const preview = computed(() => current.value && ankiFields(current.value, options.value, props.matches));
+watch(cards, list => { position.value = Math.max(0, Math.min(position.value, list.length - 1)); });
 const error = ref('');
 function selectAll() {
   selected.value = new Set(props.words.flatMap(word => word.id ? [word.id] : []));
 }
 function open() {
   visible.value = true;
+  position.value = 0;
   selectAll();
   options.value = { sentence: false, source: false };
   error.value = '';
@@ -26,7 +31,7 @@ watch(() => props.words, () => dialog.value?.close());
 function download() {
   if (!cards.value.length) return;
   try {
-    const blob = new Blob([ankiFile(cards.value, options.value)], { type: 'text/plain;charset=utf-8' });
+    const blob = new Blob([ankiFile(cards.value, options.value, props.matches)], { type: 'text/plain;charset=utf-8' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
     link.download = 'remember-me-anki.txt';
@@ -60,7 +65,14 @@ function download() {
         <label><input type="checkbox" v-model="options.source" />包含来源网址</label>
       </div>
       <p v-if="options.source || options.sentence">文件可能包含私人阅读内容，请检查后再分享。</p>
-      <div v-if="preview.length" class="preview">
+      <div v-if="preview" class="preview" aria-live="polite">
+        <div class="preview-nav">
+          <span>预览 {{ position + 1 }} / {{ cards.length }}<template v-if="hit"> · 命中记录 #{{ hit.index + 1 }}</template></span>
+          <template v-if="cards.length > 1">
+            <button class="rm-icon-btn" aria-label="上一张" :disabled="!position" @click="position--"><NavArrowLeft width="18" /></button>
+            <button class="rm-icon-btn" aria-label="下一张" :disabled="position + 1 >= cards.length" @click="position++"><NavArrowRight width="18" /></button>
+          </template>
+        </div>
         <strong>{{ preview[0] }}</strong>
         <p>{{ preview[1] || '背面为空' }}</p>
       </div>
@@ -82,6 +94,8 @@ function download() {
 .choices label { padding: 5px; }
 .preview, .choices { background: var(--rm-soft); border-radius: 8px; padding: 8px; }
 .preview { white-space: pre-line; margin-top: 10px; overflow-wrap: anywhere; }
+.preview-nav { display: flex; align-items: center; font-size: 12px; color: var(--rm-muted); margin-bottom: 4px; }
+.preview-nav span { margin-right: auto; }
 .preview strong { font: 21px var(--rm-word-font); }
 p { font-size: 13px; line-height: 1.5; margin-top: 6px; }
 .anki > button { margin: 10px 22px 18px; }
