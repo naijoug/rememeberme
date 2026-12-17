@@ -11,7 +11,7 @@ proposal in [the preparation record](2026-10-14-temporary-account-sync.md).
 - Refreshed the existing Cloudflare OAuth session through Wrangler without
   requesting additional scopes or changing application/provider credentials.
 - Created the `rememberme` Pages project in account
-  `[redacted]`. Cloudflare allocated
+  `<company-account-id>`. Cloudflare allocated
   `[redacted]`; it did not allocate the exact `rememberme.pages.dev`.
 - Registered `rememberme.couplelabs.cn` on that project. Domain ID:
   `[redacted]`. Its last observed state is pending HTTP

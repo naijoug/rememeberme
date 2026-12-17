@@ -47,8 +47,8 @@ installed-app relaunch, preservation of a real Keychain prompt state, or notariz
 
 Installed bootstrap acceptance before publication:
 
-- Installed and launched 0.2.0 (build 2) at `[redacted]/Applications/Remember Me.app`.
-- Previous app and stopped-app data backup: `[redacted]/Library/Application Support/RememberMe-UpdateBackups/2026-10-26-updater-1bbd23df/`.
+- Installed and launched 0.2.0 (build 2) at `~/Applications/Remember Me.app`.
+- Previous app and stopped-app data backup: `~/Library/Application Support/RememberMe-UpdateBackups/2026-10-26-updater-1bbd23df/`.
 - Native menu inspection confirmed an enabled `Check for Updates…` item.
 - Opening Settings again closed the native UI inspection connection. The app remained running and no new RememberMe crash report appeared; final Updates-tab screenshot/interaction acceptance is not claimed.
 - Installed executable SHA-256: `3ec5eafb064ab3dd367349317cef9b03bb968cdb9dbbc2da746de4b30267da15`.
@@ -61,5 +61,5 @@ Public publication after explicit user approval (2026-10-26, America/Los_Angeles
 - Published `macos-v0.2.0` as a public, non-draft, non-prerelease application release: https://github.com/naijoug/rememeberme/releases/tag/macos-v0.2.0
 - Published `macos-stable/appcast.xml` as the signed production feed. The feed-hosting release is marked prerelease only to keep it out of GitHub's latest-app selection; the feed item itself is stable.
 - Public archive (9,859,928 bytes) and feed SHA-256 matched the final signed local artifacts recorded above. The publisher completed successfully after verifying both downloads.
-- A read-only probe with the official Sparkle CLI against `[redacted]/Applications/Remember Me.app`, using the feed embedded in that installed app and no URL override, returned `No new update available!` with exit code 4. This is the expected current-version result for installed 0.2.0 (build 2), and confirms the public signed channel is readable by Sparkle.
+- A read-only probe with the official Sparkle CLI against `~/Applications/Remember Me.app`, using the feed embedded in that installed app and no URL override, returned `No new update available!` with exit code 4. This is the expected current-version result for installed 0.2.0 (build 2), and confirms the public signed channel is readable by Sparkle.
 - No real vocabulary was uploaded, account session changed, or app reinstall triggered by this production probe. Real download/install and rejection behavior remain covered by the disposable fixture checks above.

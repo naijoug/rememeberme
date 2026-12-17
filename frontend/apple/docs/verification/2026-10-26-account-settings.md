@@ -19,7 +19,7 @@
 
 ## Local application update and limits
 
-Updated `[redacted]/Applications/Remember Me.app`, preserving bundle ID `com.rememberme.app.mac` and the prior ad-hoc signing approach. The original app was quit through its native menu before the initial update. The original bundle and a stopped-app data copy are retained under `[redacted]/Library/Application Support/RememberMe-UpdateBackups/2026-10-26-account-settings-1fb0567d/`. Live vocabulary and Keychain were not replaced.
+Updated `~/Applications/Remember Me.app`, preserving bundle ID `com.rememberme.app.mac` and the prior ad-hoc signing approach. The original app was quit through its native menu before the initial update. The original bundle and a stopped-app data copy are retained under `~/Library/Application Support/RememberMe-UpdateBackups/2026-10-26-account-settings-1fb0567d/`. Live vocabulary and Keychain were not replaced.
 
 The updated application launched and its main window was observed. Opening Settings then failed because the native UI inspection connection closed. Re-querying and resetting the tool did not restore it. Process inspection confirmed the app was still running, with no new RememberMe crash report. Therefore this task does not claim final Settings screenshots, actual GitHub sign-in, live cross-device sync or completed visual acceptance.
 

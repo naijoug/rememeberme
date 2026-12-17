@@ -11,9 +11,9 @@ See [PR 7 release receipt](verification/2026-10-27-context-release.md). The foll
 
 Status on 2026-10-16 (America/Los_Angeles): shared token created and identity verified; **no service
 resources migrated and no DNS/domain cutover performed by this correction**.
-The user requested migration from `[redacted]` to
+The user requested migration from `<company-email>` to
 `5566978+naijoug@users.noreply.github.com`. The workspace policy is
-`[redacted]/Workspace/naijoug/AGENTS.md`, explicitly referenced by this
+`~/Workspace/naijoug/AGENTS.md`, explicitly referenced by this
 repository's `AGENTS.md` for temporary checkouts as well.
 
 ## Identity and credentials
@@ -28,12 +28,12 @@ CoupleLabs, account `[redacted]`. Live API checks verified
 both the user's email and accepted membership in that account.
 
 The private source is
-`[redacted]/Workspace/naijoug/.cloudflare/credentials.env` (0600, inside a
+`~/Workspace/naijoug/.cloudflare/credentials.env` (0600, inside a
 0700 directory, ignored by its local `.gitignore`). Project configuration stores
 only that path; no token copies are needed in repositories. The earlier empty
 `backend/.env.cloudflare` is unused. Do not copy, print or commit token values.
 
-Use `[redacted]/Workspace/naijoug/.cloudflare/bin/cloudflare-local check`, or
+Use `~/Workspace/naijoug/.cloudflare/bin/cloudflare-local check`, or
 `cloudflare-local run <command>` for other workspace projects. Remember Me's
 `cf:check` / `cf:deploy` explicitly read the same file. Both verify identity and
 membership. The shared launcher sanitizes inherited Cloudflare/Wrangler variables
@@ -78,7 +78,7 @@ do not provision that old backend as part of this ingress migration.
 ## Source inventory
 
 These are recorded October 14–15 resources in the **incorrect company account**
-`[redacted]`. Re-inventory the live source before cutover;
+`<company-account-id>`. Re-inventory the live source before cutover;
 the historical records are not a current backup.
 
 | Resource | Recorded source | Required target work |

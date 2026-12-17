@@ -14,7 +14,7 @@
 | 隐私 | 已发布有效 0.1.5 政策 | 本地请求归档与 OTLP 未开启，元数据保留与上游条款如实披露，不承诺零留存 |
 | Chrome | 0.1.5 正式 ZIP 和日常安装通过 | 最终包 SHA-256 `c5fe63f32bfeee8061b8f27b4cf7906f7e09157196959b98be2c83739c350c9d`；首次同意仍由用户选择 |
 | 原生候选 | Mac/模拟器通过 | 39 个界面包测试、2 项 iPhone 模拟器审计/复习测试；真实 Mac 快捷键、揭示、计数历史和深色界面通过 |
-| 剩余原生工作 | 未冒充完成 | 用户已暂缓 [redacted] 公司签名，仅继续个人团队；个人 Team ID/有效签名尚未核实；实际 VoiceOver 朗读与原生安装包分发未完成 |
+| 剩余原生工作 | 未冒充完成 | 用户已暂缓 公司开发者团队签名，仅继续个人团队；个人 Team ID/有效签名尚未核实；实际 VoiceOver 朗读与原生安装包分发未完成 |
 
 [服务发布与回退](../backend/docs/verification/2026-10-27-context-release.md)、[Chrome 发布验证](../frontend/browser-extension/docs/verification/2026-10-27-release.md)、[原生验收及签名边界](../frontend/apple/docs/verification/2026-10-27-pr7-accessibility.md)。
 

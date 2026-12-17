@@ -188,7 +188,7 @@
     "foreignKeyErrors": 0
   },
   "localBackup": {
-    "path": "[redacted]/Workspace/naijoug/rememberme/backend/data/dictionary/final-15434-approved-local-20261109.sqlite",
+    "path": "~/Workspace/naijoug/rememberme/backend/data/dictionary/final-15434-approved-local-20261109.sqlite",
     "sha256": "8d4251c4253fd2b8d8b01541e8b0249c3ce77f42ccf76ca7248e75e147d03127",
     "integrity": "ok",
     "foreignKeyErrors": 0

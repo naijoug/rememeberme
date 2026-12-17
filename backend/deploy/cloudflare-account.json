@@ -1,8 +1,8 @@
 {
   "expectedEmail": "5566978+naijoug@users.noreply.github.com",
-  "credentialsFile": "[redacted]/Workspace/naijoug/.cloudflare/credentials.env",
+  "credentialsFile": "~/Workspace/naijoug/.cloudflare/credentials.env",
   "accountId": "[redacted]",
-  "blockedAccountIds": [
-    "[redacted]"
+  "blockedAccountHashes": [
+    "b199920144a98fbd05b1c978641edb6b5e55f7683de05ee10b9bb70f708cda84"
   ]
 }
