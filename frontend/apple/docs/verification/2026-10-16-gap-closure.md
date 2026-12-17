@@ -42,7 +42,7 @@ Launched `/tmp/rememberme-gap-mac-build/Build/Products/Debug/RememberMe.app` wit
 From the repository root, Swift package tests used separate `/tmp/rememberme-progress-core-build` and `/tmp/rememberme-progress-ui-build` scratch paths, corresponding module/cache directories, `--disable-sandbox`, and the final core run used `--no-parallel`. The packages have no external dependencies.
 
 ```sh
-/Users/guojian/.hermes/node/bin/node --experimental-strip-types contracts/reference.ts
+~/.hermes/node/bin/node --experimental-strip-types contracts/reference.ts
 /tmp/rememberme-gap-schema-venv/bin/python contracts/verify-schemas.py
 python3 frontend/apple/scripts/verify-process-recovery.py /tmp/rememberme-progress-core-build/arm64-apple-macosx/debug/RememberMeProbe
 ```

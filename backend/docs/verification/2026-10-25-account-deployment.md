@@ -44,7 +44,7 @@ separate Cloudflare personal-account migration.
 
 ## Mac application and actual OAuth callback fix
 
-Updated the existing `/Users/guojian/Applications/Remember Me.app` in place.
+Updated the existing `~/Applications/Remember Me.app` in place.
 The prior app and a stopped-app local-data copy are retained under
 `~/Library/Application Support/RememberMe-UpdateBackups/2026-10-25-sessions-a5fe92f8a903/`.
 The live `~/Library/Application Support/RememberMe` directory was not replaced,

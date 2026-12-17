@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, writeFileSync, chmodSync, symlinkSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,13 +27,15 @@ test('rejects company identity even when it has access to the target account', a
   let reads = 0;
   await assert.rejects(verifyIdentity(policy, 'fixture', async () => {
     reads++;
-    return response({ email: 'guojian@hoxigames.com' });
+    return response({ email: 'staff@company.invalid' });
   }), /email does not match/);
   assert.equal(reads, 1);
 });
 
 test('rejects the company account before any API request', async () => {
-  await assert.rejects(verifyIdentity({ ...policy, accountId: '83d5b273d7ceb2b02a9f454f67ac495b' }, 'fixture', () => assert.fail('No network expected')), /forbidden/);
+  const blockedId = '9'.repeat(32);
+  const blockedHash = createHash('sha256').update(blockedId).digest('hex');
+  await assert.rejects(verifyIdentity({ ...policy, accountId: blockedId, blockedAccountHashes: [blockedHash] }, 'fixture', () => assert.fail('No network expected')), /forbidden/);
 });
 
 test('rejects missing and pending memberships', async () => {
@@ -90,7 +93,7 @@ test('only exact prepared deployment targets can be selected', () => {
 });
 
 test('rejects wrong account, old VPC bindings, and migration placeholders', () => {
-  for (const wrongId of ['83d5b273d7ceb2b02a9f454f67ac495b', '0'.repeat(32), 'b'.repeat(32)]) {
+  for (const wrongId of ['9'.repeat(32), '0'.repeat(32), 'b'.repeat(32)]) {
     assert.throws(() => deploymentArgs('account-gateway', { ...gateway, account_id: wrongId }, accountId), /pin/);
   }
   for (const service_id of ['01a13e1f-3d24-7082-95bd-1d336c070b2a', '01a13b1f-f04b-7892-ada7-d9092b7ff0f4', '00000000-0000-0000-0000-000000000000']) {

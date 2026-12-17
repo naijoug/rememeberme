@@ -1,21 +1,35 @@
 import { readFileSync, lstatSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { homedir } from 'node:os';
 import { parseEnv } from 'node:util';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = fileURLToPath(new URL('..', import.meta.url));
 const zeroId = '00000000000000000000000000000000';
+const blockedAccountHashes = new Set(['b199920144a98fbd05b1c978641edb6b5e55f7683de05ee10b9bb70f708cda84']);
+const sha256Hex = value => createHash('sha256').update(String(value)).digest('hex');
+const isBlockedAccount = (accountId, policy) => {
+  if (!accountId || accountId === zeroId) return true;
+  const digest = sha256Hex(accountId);
+  return blockedAccountHashes.has(digest) ||
+    Boolean(policy?.blockedAccountHashes?.includes(digest)) ||
+    Boolean(policy?.blockedAccountIds?.includes(accountId));
+};
 const oldServices = new Set(['01a13b1f-f04b-7892-ada7-d9092b7ff0f4', '01a13e1f-3d24-7082-95bd-1d336c070b2a']);
 const targets = ['account-gateway', 'lookup-gateway', 'account-entry', 'lookup-entry'];
 
 export function readToken(file) {
+  const resolvedFile = typeof file === 'string' && file.startsWith('~/')
+    ? resolve(homedir(), file.slice(2))
+    : file;
   let stat;
-  try { stat = lstatSync(file); } catch { throw new Error('Configure the explicit Cloudflare credential file first (mode 0600); global credentials are never used.'); }
+  try { stat = lstatSync(resolvedFile); } catch { throw new Error('Configure the explicit Cloudflare credential file first (mode 0600); global credentials are never used.'); }
   if (!stat.isFile() || (stat.mode & 0o077) || stat.uid !== process.getuid()) {
     throw new Error('The token file must be a regular file owned by you with mode 0600.');
   }
-  const values = parseEnv(readFileSync(file, 'utf8'));
+  const values = parseEnv(readFileSync(resolvedFile, 'utf8'));
   if (Object.keys(values).some(key => key !== 'CLOUDFLARE_API_TOKEN')) throw new Error('Only CLOUDFLARE_API_TOKEN belongs in the token file.');
   const token = values.CLOUDFLARE_API_TOKEN;
   if (!token || /\s/.test(token)) throw new Error('Configure a nonempty Cloudflare API token in the private token file.');
@@ -44,8 +58,7 @@ export async function apiGet(path, token, request = fetch) {
 export async function verifyIdentity(policy, token, get = apiGet) {
   if (policy.expectedEmail !== 'naijoug@outlook.com') throw new Error('Unexpected personal Cloudflare identity policy.');
   const accountId = policy.accountId ?? policy.candidateAccountId;
-  if (!/^[a-f0-9]{32}$/.test(accountId ?? '') || accountId === zeroId ||
-      accountId === '83d5b273d7ceb2b02a9f454f67ac495b' || policy.blockedAccountIds?.includes(accountId)) {
+  if (!/^[a-f0-9]{32}$/.test(accountId ?? '') || isBlockedAccount(accountId, policy)) {
     throw new Error('Missing or forbidden target account ID.');
   }
   const user = (await get('user', token)).result;
@@ -62,7 +75,7 @@ export async function verifyIdentity(policy, token, get = apiGet) {
 
 export function deploymentArgs(target, config, accountId) {
   if (!targets.includes(target)) throw new Error('Unknown Cloudflare deployment target.');
-  if (!accountId || config.account_id !== accountId || accountId === zeroId || accountId === '83d5b273d7ceb2b02a9f454f67ac495b') {
+  if (!accountId || config.account_id !== accountId || isBlockedAccount(accountId)) {
     throw new Error('Deployment config must pin the verified personal account ID.');
   }
   if (config.env && Object.keys(config.env).length) throw new Error('Named environments are not supported by this gateway deployment entry.');
