@@ -1,5 +1,7 @@
 # Temporary account sync preparation (2026-10-14, America/Los_Angeles)
 
+Archived record. The `.invalid` hostnames and bracketed identifiers are redactions. Do not use them for configuration.
+
 Requested scope: use a temporary HTTPS domain for GitHub account sync, retain the
 installed extension’s local vocabulary and open the same account in macOS for
 word learning. Real vocabulary is user data, never a test fixture.
@@ -12,10 +14,10 @@ word learning. Real vocabulary is user data, never a test fixture.
 - Existing exact allowlists include the installed extension identity
   `blmbjchnpodecheenfmajdjfpmgimdcj` and `rememberme://auth/callback`.
 - Provisioned `rememberme-account` VPC service
-  `01a13e1f-3d24-7082-95bd-1d336c070b2a` through the existing named tunnel. It is
+  `<resource-id>` through the existing named tunnel. It is
   restricted to HTTP `127.0.0.1:8787`; no database port is exposed.
 - Deployed the private `rememberme-account` Worker, version
-  `5d74f275-a3cc-488b-a287-e2116cab23ba`, with workers.dev/preview URLs disabled.
+  `<resource-id>`, with workers.dev/preview URLs disabled.
   It requires the exact public host and installed extension origin, forwards
   original request bytes and query cursors, preserves bearer/epoch metadata,
   bounds payloads/time, disables invocation logging and validates OAuth redirect
@@ -88,13 +90,13 @@ private account Worker still has its prior prepared configuration; it is not yet
 connected to a public account route.
 
 Read-only DNSPod inspection confirmed one canonical record: `rememberme`, A,
-`49.233.208.103`, default line, TTL 600. The existing independent `lookup` CNAME
-points to `rememberme-lookup.pages.dev`. Only `lookup.couplelabs.cn` is currently
+`<server-ip>`, default line, TTL 600. The existing independent `lookup` CNAME
+points to `historical-lookup.invalid`. Only `lookup.couplelabs.cn` is currently
 registered and active on that Pages project. Other applications' DNS entries
 remain out of scope.
 
 Proposed change: register the canonical hostname on the existing Pages project,
-then replace only its A record with CNAME `rememberme-lookup.pages.dev`, retaining
+then replace only its A record with CNAME `historical-lookup.invalid`, retaining
 the default line and TTL 600. The backend stays on its original private port,
 database and credentials; HTTPS is terminated at the edge and the existing
 private tunnel carries authenticated account requests. The original GitHub

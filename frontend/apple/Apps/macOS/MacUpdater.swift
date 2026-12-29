@@ -57,7 +57,10 @@ struct MacUpdateSettingsView: View {
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
             } label: { Text("Automatic updates") }
             .disabled(model.updatesDisabled)
-            if model.updatesDisabled { Text("Software updates are disabled in this session.").font(.caption) }
+            if model.updatesDisabled {
+                Text("Software updates are disabled in development and test sessions. Open the release version of RememberMe to check for updates.")
+                    .font(.caption)
+            }
         }
     }
 }

@@ -1,5 +1,7 @@
 # Temporary internal lookup endpoint — 2026-10-14
 
+Archived record. The `.invalid` hostnames and bracketed identifiers are redactions. Do not use them for configuration.
+
 The user requested working selection lookup before filing finishes, with the address hidden inside the plugin. The existing canonical service/other HTTPS hostname both failed from the Mac. A temporary Cloudflare Quick Tunnel now reaches only the existing word-lookup API through a dedicated loopback bridge. Account/OAuth/sync configuration remains canonical.
 
 ## Implemented and deployed
@@ -7,7 +9,7 @@ The user requested working selection lookup before filing finishes, with the add
 - `config/backend.ts` separates temporary `LOOKUP_SERVICE_ORIGIN` from canonical account `SERVICE_ORIGIN`. Neither is displayed in the vocabulary UI or accepted as user input. The real public-lookup client uses the temporary origin, with no account credentials/cookies.
 - `scripts/lookup-bridge.mjs` listens on loopback 8788. It only forwards exact public dictionary/translation POST or OPTIONS and health GET. Account/auth/vocabulary paths and query variants return 404. It strips auth/cookies/client XFF, validates edge CF-Connecting-IP, limits bodies to 2 KiB and concurrent requests to eight, and does not hold database/provider credentials.
 - `rememberme-lookup-bridge` and `rememberme-lookup-tunnel` are enabled/active under the dedicated rememberme user. The connector uses HTTP/2 and `/opt/rememberme/temporary/cloudflared`; existing API/Hermes services/release remain active. No canonical DNS/proxy/firewall/OAuth or production vocabulary was changed.
-- Current origin: `https://door-resumes-partly-repairs.trycloudflare.com`, recorded in internal config and `/etc/rememberme/temporary-lookup-origin`. It is not a secret or a UI field.
+- Current origin: `https://temporary-tunnel.invalid`, recorded in internal config and `/etc/rememberme/temporary-lookup-origin`. It is not a secret or a UI field.
 
 The official Cloudflare Debian package digest was verified against the official package index, then the extracted binary matched the official GitHub release digest. Version 2026.10.0; package SHA-256 `9721287c28f78cb623e77c7b95a63feea87e909054d75666a0ec9eff20e5d548`; binary SHA-256 `d33ff2d14475178d2012c2c56beba87389ac5ded27649519f198a7d3134a99db`. The initial GitHub asset download was slow on Tencent and failed TLS from the Mac. Cloudflare's official compressed package index/CDN worked, without changing certificate validation or adding a system repository.
 

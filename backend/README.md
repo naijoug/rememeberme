@@ -120,8 +120,8 @@ The homepage is a small connection page; a full website vocabulary UI is deferre
 The personal lookup ingress is recorded in `deploy/personal-lookup-resources.json`. The October 14–15 deployments used the wrong company account.
 Old deployment records are source inventory only. Deploy through `npm run
 cf:deploy -- <target>` after `npm run cf:check`; never use global Wrangler login.
-The personal account ID and nonzero VPC service ID are pinned in the gateway
-configuration. Account verification still precedes every deployment. See [account migration and credential setup](docs/cloudflare-account-migration.md).
+The wrapper checks private account and lookup VPC bindings against committed hashes.
+Tracked templates contain zero identifiers. The account gateway remains blocked. See [account migration and credential setup](docs/cloudflare-account-migration.md).
 
 ## Local commands
 
@@ -238,7 +238,7 @@ The bridge/connector are installed separately under `/opt/rememberme/temporary`;
 
 ## Canonical account ingress
 
-`account-gateway/` and `account-entry/` prepare the canonical `rememberme.couplelabs.cn` account service through Cloudflare Pages and the existing private VPC/tunnel to API port 8787. The lookup gateway remains independent. The old company account's `rememberme` Pages project was allocated `rememberme-6hc.pages.dev`; account API requests require the canonical hostname so the existing OAuth callback and account partition remain stable. The entry serves the existing homepage and privacy policy, and never caches account responses. See the [October 15 checkpoint](docs/verification/2026-10-15-account-domain.md) for deployment IDs, completed checks and pending DNS/login/sync acceptance.
+`account-gateway/` and `account-entry/` prepare the canonical `rememberme.couplelabs.cn` account service through Cloudflare Pages and the existing private VPC/tunnel to API port 8787. The lookup gateway remains independent. Account API requests require the canonical hostname so the existing OAuth callback and account partition remain stable. The entry serves the existing homepage and privacy policy, and never caches account responses. See the [October 15 checkpoint](docs/verification/2026-10-15-account-domain.md) for the redacted deployment record and its remaining checks.
 
 ## Account reminder selection
 

@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "rememberme-lookup",
-  "account_id": "5c11819c6fdb08421e6d58084e37f028",
+  "account_id": "00000000000000000000000000000000",
   "main": "index.ts",
   "compatibility_date": "2026-10-14",
   "compatibility_flags": [
@@ -25,7 +25,7 @@
   "vpc_services": [
     {
       "binding": "LOOKUP_SERVICE",
-      "service_id": "01a18092-88b0-7d51-899f-7dddc223daf1"
+      "service_id": "00000000-0000-0000-0000-000000000000"
     }
   ],
   "ratelimits": [

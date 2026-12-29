@@ -16,7 +16,7 @@ records retain the model used at their original acceptance.
   The existing runtime test now checks that omitted model configuration sends
   `group/translator` in the actual mocked Chat Completions body.
 - SSH used the dedicated personal host key configuration; the login identity
-  was `ubuntu` and host was `VM-0-9-ubuntu`.
+  was `ubuntu` and host was `<server-hostname>`.
 - The live Magpie `/v1/models` response advertised exact ID `group/translator`.
 - The existing deployed `MagpieTranslator` was instantiated with the requested
   group and translated the synthetic fixture word `synthetic` successfully:

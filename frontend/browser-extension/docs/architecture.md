@@ -306,7 +306,7 @@ The new input/output validators live in `contracts/context-explanation.ts`. Capa
 
 ## Personal production lookup ingress (2026-10-27)
 
-Release 0.1.5 uses `https://rememberme-lookup.couplelabs.workers.dev` for lookup and `/privacy` for its policy. The Worker, VPC service and dedicated connector belong to verified personal account `5c11819c6fdb08421e6d58084e37f028`. Account/OAuth remains on its existing canonical origin; no old-company resource or DNS/domain association was modified. Resource IDs are recorded in `backend/deploy/personal-lookup-resources.json`.
+Release 0.1.5 uses `https://rememberme-lookup.couplelabs.workers.dev` for lookup and `/privacy` for its policy. The Worker, VPC service and dedicated connector belong to the verified personal account. Account/OAuth remains on its existing canonical origin; no old-company resource or DNS/domain association was modified. The [private account configuration](../../../backend/docs/cloudflare-account-migration.md#private-account-binding) holds the resource identifiers.
 
 The deployed API explicitly enables context explanation. Ordinary queries remain word-only and the explanation requires user consent plus an explicit click. The explanation adapter requests JSON output mode, uses the configured `group/translator`, and retains full-response validation. Its consent/result CSS lives in `paper-sage.css`, which is inlined into the closed ShadowRoot; SFC scoped CSS alone cannot style this surface. The release browser check verifies actual button separation there.
 

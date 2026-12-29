@@ -1,12 +1,15 @@
 # Apple clients
 
-## macOS automatic updates (0.2.0, 2026-10-26)
+## macOS automatic updates
 
-The Mac app now provides **Check for Updates…** in its menu and **Settings → Updates**.
+The Mac release app provides **Check for Updates…** in its menu and **Settings → Updates**.
 Automatic checks are enabled; automatic download/install is optional. Signed
 GitHub releases are downloaded and installed by Sparkle, preserving data outside
 the application bundle. Existing older apps need one bootstrap installation.
-See [automatic updates and release commands](docs/automatic-updates.md).
+The local Debug app disables Sparkle. To build a signed universal update without
+publishing, run `python3 frontend/apple/scripts/package-macos-update.py` from
+the repository root. It uses the shared Apple signing configuration and the
+existing RememberMe Sparkle key. See [automatic updates and release commands](docs/automatic-updates.md).
 
 ## Magpie update (2026-10-24)
 
@@ -67,7 +70,7 @@ Unsigned builds verify compilation and simulator development only. Select your o
 
 ## Storage and safety
 
-The default app creates `RememberMe/vocabulary.sqlite` under its own Application Support directory. Sandbox-signed builds use their app container. The current personal ad-hoc distribution is unsandboxed and retains its existing user Application Support location; the updater preserves that distribution policy. Each platform starts with an empty anonymous vocabulary. Explicitly select a user-exported JSON to import; development tests use synthetic temporary stores.
+The default app creates `RememberMe/vocabulary.sqlite` under its own Application Support directory. Sandbox-signed builds use their app container. The personal Developer ID package uses the same unsandboxed user Application Support location as the ad-hoc 0.2.0 distribution. Each platform starts with an empty anonymous vocabulary. Explicitly select a user-exported JSON to import; development tests use synthetic temporary stores.
 
 The programmatic `StoreModelV1` through `StoreModelV4` are versioned in source. V2 adds indexed review-query fields and admission records; V3 adds durable captures; V4 adds operation sequence columns and generation-scoped sync records. Known old models migrate into a separate store, preserve a coherent `pre-upgrade-recovery.sqlite` copy, then replace the active store. Unknown models fail without discarding the database. Domain code returns value types; one actor/private context owns writes and is shared across app windows. Entry changes, events, quota admission and logical operations commit in the same store save. Import candidates remain invisible until the active pointer and published batch state commit together. Successful imports prune older scratch generations while keeping the current state, latest pre-publication recovery point and any in-flight sources/candidates.
 

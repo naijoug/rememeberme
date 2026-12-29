@@ -1,5 +1,5 @@
-import { readFileSync, lstatSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { readFileSync, lstatSync, writeFileSync, unlinkSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { parseEnv } from 'node:util';
@@ -17,7 +17,7 @@ const isBlockedAccount = (accountId, policy) => {
     Boolean(policy?.blockedAccountHashes?.includes(digest)) ||
     Boolean(policy?.blockedAccountIds?.includes(accountId));
 };
-const oldServices = new Set(['01a13b1f-f04b-7892-ada7-d9092b7ff0f4', '01a13e1f-3d24-7082-95bd-1d336c070b2a']);
+const oldServiceHashes = new Set(['8fb3a0c0a73d87171df4e380ca4b3456d4be011cff412733419f6dada7665b42', '748af9c5ea84cbcbb8b1a809a62eb13c22a8a84d02337752a6eaf663a75eb2b8']);
 const targets = ['account-gateway', 'lookup-gateway', 'account-entry', 'lookup-entry'];
 
 export function readToken(file) {
@@ -49,20 +49,22 @@ export async function apiGet(path, token, request = fetch) {
       headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000), redirect: 'error',
     });
     body = await response.json();
-  } catch { throw new Error(`Cloudflare GET ${path} failed; no write was attempted.`); }
+  } catch { throw new Error(`Cloudflare GET ${path.split('/')[0]} failed; no write was attempted.`); }
   // Do not echo remote error bodies or credentials into terminal logs.
-  if (!response.ok || body.success !== true) throw new Error(`Cloudflare GET ${path}: HTTP ${response.status}. Check token permissions.`);
+  if (!response.ok || body.success !== true) throw new Error(`Cloudflare GET ${path.split('/')[0]}: HTTP ${response.status}. Check token permissions.`);
   return body;
 }
 
 export async function verifyIdentity(policy, token, get = apiGet) {
-  if (policy.expectedEmail !== 'naijoug@outlook.com') throw new Error('Unexpected personal Cloudflare identity policy.');
-  const accountId = policy.accountId ?? policy.candidateAccountId;
+  const { accountId, expectedEmail } = policy;
   if (!/^[a-f0-9]{32}$/.test(accountId ?? '') || isBlockedAccount(accountId, policy)) {
     throw new Error('Missing or forbidden target account ID.');
   }
+  if (!expectedEmail || policy.identityHash !== sha256Hex(`${expectedEmail}:${accountId}`)) {
+    throw new Error('Unexpected personal Cloudflare identity policy.');
+  }
   const user = (await get('user', token)).result;
-  if (user?.email?.toLowerCase() !== policy.expectedEmail) throw new Error('Cloudflare user email does not match naijoug@outlook.com.');
+  if (user?.email?.toLowerCase() !== policy.expectedEmail) throw new Error('Cloudflare user email does not match the pinned personal identity.');
   for (let page = 1; page <= 100; page++) {
     const memberships = await get(`memberships?per_page=50&page=${page}`, token);
     if (memberships.result?.some(m => m.status === 'accepted' && m.account?.id === accountId)) {
@@ -83,7 +85,7 @@ export function deploymentArgs(target, config, accountId) {
   if (config.name !== expectedName) throw new Error('Unexpected deployment resource name.');
   if (target.endsWith('gateway')) {
     if (config.vpc_services?.length !== 1 || config.vpc_services.some(s =>
-      !/^[a-f0-9-]{36}$/.test(s.service_id ?? '') || /^0+-0+-0+-0+-0+$/.test(s.service_id) || oldServices.has(s.service_id))) {
+      !/^[a-f0-9-]{36}$/.test(s.service_id ?? '') || /^0+-0+-0+-0+-0+$/.test(s.service_id) || oldServiceHashes.has(sha256Hex(s.service_id)))) {
       throw new Error('Replace the old/placeholder VPC service with the verified personal service before deployment.');
     }
     return ['deploy', '--config', `${target}/wrangler.jsonc`];
@@ -91,26 +93,70 @@ export function deploymentArgs(target, config, accountId) {
   return ['pages', 'deploy', `${target}/public`, '--project-name', config.name, '--branch', 'main', '--config', `${target}/wrangler.jsonc`];
 }
 
+export function readPolicy(file = resolve(homedir(), '.config/naijoug/rememberme-cloudflare.json')) {
+  const pins = JSON.parse(readFileSync(resolve(root, 'deploy/cloudflare-account.json'), 'utf8'));
+  let local;
+  try {
+    const stat = lstatSync(file);
+    if (!stat.isFile() || stat.uid !== process.getuid() || (stat.mode & 0o077)) throw new Error();
+    local = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    throw new Error('Configure the private Remember Me Cloudflare account file (mode 0600).');
+  }
+  const { expectedEmail, accountId, lookupServiceId } = local;
+  return { ...pins, expectedEmail, accountId, lookupServiceId };
+}
+
+export function bindTemplate(target, template, policy) {
+  if (!targets.includes(target) || template.account_id !== zeroId) {
+    throw new Error('Only an unbound project template may be deployed.');
+  }
+  const config = { ...template, account_id: policy.accountId };
+  if (target === 'lookup-gateway') {
+    const service = template.vpc_services?.[0];
+    if (template.vpc_services?.length !== 1 || service?.binding !== 'LOOKUP_SERVICE' ||
+        service.service_id !== '00000000-0000-0000-0000-000000000000' ||
+        !policy.lookupServiceId || sha256Hex(policy.lookupServiceId) !== policy.lookupServiceHash) {
+      throw new Error('Missing or incorrect pinned lookup service.');
+    }
+    config.vpc_services = [{ ...service, service_id: policy.lookupServiceId }];
+  } else if (target === 'account-gateway' || template.vpc_services) {
+    throw new Error('No approved private binding for this target.');
+  }
+  return config;
+}
+
+// Keep relative asset and entrypoint resolution identical to the checked-in template.
+export function withPrivateConfig(directory, config, run) {
+  const path = resolve(directory, `.rememberme-${randomUUID()}.jsonc`);
+  writeFileSync(path, JSON.stringify(config), { mode: 0o600, flag: 'wx' });
+  try { return run(path); } finally { unlinkSync(path); }
+}
+
 export async function main(args = process.argv.slice(2)) {
   const [command, target, ...extra] = args;
   if (!['check', 'deploy'].includes(command) || extra.length || (command === 'check' && target) || (command === 'deploy' && !targets.includes(target))) {
     throw new Error('Usage: node scripts/cloudflare.mjs check | deploy <account-gateway|lookup-gateway|account-entry|lookup-entry>');
   }
-  const policy = JSON.parse(readFileSync(resolve(root, 'deploy/cloudflare-account.json'), 'utf8'));
-  const token = readToken(policy.credentialsFile ?? resolve(root, '.env.cloudflare'));
+  const policy = readPolicy();
+  const token = readToken('~/Workspace/naijoug/.cloudflare/credentials.env');
   const identity = await verifyIdentity(policy, token);
-  console.log(`Verified Cloudflare identity: ${identity.email}; account: ${identity.accountId}`);
+  console.log('Verified the pinned personal Cloudflare account and active membership.');
   if (command === 'check') return;
-  if (policy.accountId !== identity.accountId) throw new Error('Record the verified accountId in deploy/cloudflare-account.json before deployment.');
-  const config = JSON.parse(readFileSync(resolve(root, target, 'wrangler.jsonc'), 'utf8'));
+  const template = JSON.parse(readFileSync(resolve(root, target, 'wrangler.jsonc'), 'utf8'));
+  const config = bindTemplate(target, template, policy);
   const wranglerArgs = deploymentArgs(target, config, identity.accountId);
   for (const service of config.vpc_services ?? []) {
     await apiGet(`accounts/${identity.accountId}/connectivity/directory/services/${service.service_id}`, token);
   }
-  const child = spawnSync(process.execPath, [resolve(root, 'node_modules/wrangler/bin/wrangler.js'), ...wranglerArgs], {
-    cwd: root, env: isolatedEnvironment(process.env, token, identity.accountId), stdio: 'inherit',
+  withPrivateConfig(resolve(root, target), config, path => {
+    wranglerArgs[wranglerArgs.indexOf('--config') + 1] = path;
+    const child = spawnSync(process.execPath, [resolve(root, 'node_modules/wrangler/bin/wrangler.js'), ...wranglerArgs], {
+      cwd: root, env: isolatedEnvironment(process.env, token, identity.accountId), stdio: 'pipe',
+    });
+    if (child.error || child.status !== 0) throw new Error('Cloudflare deployment failed.');
+    console.log(`Deployed ${target}.`);
   });
-  if (child.error || child.status !== 0) throw new Error('Cloudflare deployment failed.');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

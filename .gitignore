@@ -48,3 +48,6 @@ backend/data/
 
 # Local verification screenshots, recordings and disposable QA output
 .qa/
+
+# Ephemeral verified deployment bindings
+backend/*/.rememberme-*.jsonc

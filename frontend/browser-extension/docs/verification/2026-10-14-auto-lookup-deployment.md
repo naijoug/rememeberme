@@ -1,6 +1,6 @@
 # Automatic lookup and Tencent deployment — 2026-10-14
 
-Executed on macOS arm64 using Node 22.22.3 locally and the existing authenticated Tencent OrcaTerm connection to `lhins-g5atn8ei` (Beijing). The host reports Node 22.23.2. The user's final product direction is automatic selection lookup, without a visible API address or login requirement. Optional account synchronization is separate.
+Executed on macOS arm64 using Node 22.22.3 locally and the existing authenticated Tencent OrcaTerm connection to `<instance-id>` (Beijing). The host reports Node 22.23.2. The user's final product direction is automatic selection lookup, without a visible API address or login requirement. Optional account synchronization is separate.
 
 ## Final implemented behavior
 

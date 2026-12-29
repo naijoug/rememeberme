@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import urllib.request
 import xml.etree.ElementTree as ET
+import macos_signing as apple
 
 from importlib.machinery import SourceFileLoader
 package = SourceFileLoader("mac_package", str(Path(__file__).with_name("package-macos-update.py"))).load_module()
@@ -36,10 +37,14 @@ def download_digest(url):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--sparkle-tools", type=Path, required=True)
+    parser.add_argument("--sparkle-tools", type=Path, default=package.TOOLS)
     parser.add_argument("--initialize-channel", action="store_true")
     args = parser.parse_args()
     manifest = json.loads((args.directory / "release.json").read_text())
+    if manifest.get("signing") != "Developer ID Application" or manifest.get("notarized") is not True:
+        raise ValueError("Only a Developer ID update packaged with --notarize can be published")
+    signing = apple.load_signing()
+    package.check_public_metadata(args.directory, signing)
     if gh("api", "user", "--jq", ".login") != "naijoug":
         raise ValueError("Publish with the personal naijoug GitHub account")
     repo = json.loads(gh("repo", "view", package.REPOSITORY, "--json", "nameWithOwner,visibility"))
@@ -66,6 +71,8 @@ def main():
         raise ValueError("Signed feed does not match the release")
     package.run(args.sparkle_tools / "sign_update", "--account", package.KEY_ACCOUNT, "--verify", archive,
                 enclosure.get(f"{{{package.SPARKLE}}}edSignature"))
+    # Verify the actual downloadable bundle, not just metadata or the staging directory.
+    package.verify_archive(archive, info, signing, notarized=True)
     previous_bytes = None
     stable = release("macos-stable")
     if stable is None and not args.initialize_channel:
