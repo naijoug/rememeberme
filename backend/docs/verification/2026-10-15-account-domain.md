@@ -1,5 +1,7 @@
 # Canonical account gateway checkpoint (2026-10-15, America/Los_Angeles)
 
+Archived record. The `.invalid` hostnames and bracketed identifiers are redactions. Do not use them for configuration.
+
 The user explicitly authorized registering `rememberme.couplelabs.cn` with
 Cloudflare and changing only its DNS, while retaining vocabulary, the existing
 Tencent SQLite database and the original GitHub OAuth callback. The user also
@@ -12,20 +14,20 @@ proposal in [the preparation record](2026-10-14-temporary-account-sync.md).
   requesting additional scopes or changing application/provider credentials.
 - Created the `rememberme` Pages project in account
   `<company-account-id>`. Cloudflare allocated
-  `[redacted]`; it did not allocate the exact `rememberme.pages.dev`.
+  `historical-account.invalid`; it did not allocate the exact `rememberme.pages.dev`.
 - Registered `rememberme.couplelabs.cn` on that project. Domain ID:
-  `[redacted]`. Its last observed state is pending HTTP
+  `<resource-id>`. Its last observed state is pending HTTP
   validation; DNS has not yet been changed by this task.
-- Deployed account Worker version `[redacted]` with
+- Deployed account Worker version `<resource-id>` with
   `PUBLIC_ORIGIN=https://rememberme.couplelabs.cn`, workers.dev/preview disabled,
   exact extension CORS and no invocation logs. Its VPC target remains only the
   original API at HTTP `127.0.0.1:8787`, through the existing private tunnel.
-- Deployed Pages production build `[redacted]` with the
+- Deployed Pages production build `<resource-id>` with the
   `ACCOUNT_GATEWAY` service binding to `rememberme-account`. The compiled entry
   routes authenticated API/OAuth and health to that gateway and serves the
   existing application homepage and prepared privacy policy as static assets.
 - A normal certificate-validated HTTPS GET to
-  `https://[redacted]/` returned HTTP 200 with the application
+  `https://historical-account.invalid/` returned HTTP 200 with the application
   homepage. This proves default-host reachability, not authenticated sync.
 - GET `/api/v1/me` on the default Pages hostname returned the gateway's JSON
   HTTP 404 with `Cache-Control: no-store`, confirming that it cannot silently
@@ -62,8 +64,8 @@ that control. The Cloudflare CLI/API work was independently authorized and
 completed; the DNSPod browser save could not run.
 
 The user was asked to change only the `rememberme` DNS record from A
-`[redacted]` to CNAME `[redacted]`, default line, TTL 600, then
-confirm completion. Any old unsaved `[redacted]` draft must use
+`<server-ip>` to CNAME `historical-account.invalid`, default line, TTL 600, then
+confirm completion. Any old unsaved `historical-lookup.invalid` draft must use
 the new assigned target. Other DNS entries and the ACME TXT record stay intact.
 The previous routing approval rejection is resolved by the user's explicit
 current authorization; no further approval is required for this same change.

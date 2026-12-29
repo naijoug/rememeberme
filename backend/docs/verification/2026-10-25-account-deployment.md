@@ -7,7 +7,7 @@ with existing vocabulary retained.
 ## Deployment completed
 
 - Host verified through the dedicated strict-host-key SSH configuration:
-  `ubuntu@[redacted]`, personal Tencent Lighthouse `[redacted]`.
+  `ubuntu@<server-hostname>`, personal Tencent Lighthouse `<instance-id>`.
 - Host Node: 22.23.2; local build/package checks used 22.22.3.
 - New runtime: `/opt/rememberme/releases/20261025-sessions-a5fe92f8a903/runtime`.
 - Archive SHA-256:

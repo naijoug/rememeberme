@@ -1,8 +1,4 @@
 {
-  "email": "5566978+naijoug@users.noreply.github.com",
-  "accountId": "[redacted]",
-  "tunnelId": "[redacted]",
-  "serviceId": "[redacted]",
   "host": "127.0.0.1",
   "httpPort": 8788,
   "workerURL": "https://rememberme-lookup.couplelabs.workers.dev"

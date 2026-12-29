@@ -2,7 +2,7 @@
 
 ## Current lookup-only release (2026-10-27)
 
-Personal identity and active account membership were reverified. A new personal lookup Tunnel (`[redacted]`) and HTTP VPC service (`[redacted]`, restricted to `127.0.0.1:8788`) now serve `https://rememberme-lookup.couplelabs.workers.dev`. The lookup gateway config contains that verified ID and was deployed only through `scripts/cloudflare.mjs`.
+Personal identity and active account membership were reverified. A new personal lookup Tunnel (`<resource-id>`) and HTTP VPC service (`<resource-id>`, restricted to `127.0.0.1:8788`) now serve `https://rememberme-lookup.couplelabs.workers.dev`. The lookup gateway was deployed through `scripts/cloudflare.mjs`. Tracked templates now contain only placeholders.
 
 This is a new personal lookup ingress, not a claim that the earlier cross-account domain/account migration completed. Old connectors and account/OAuth ingress are retained; no source-company account API access, domain release, DNS mutation or resource retirement occurred. The account-gateway VPC placeholder remains blocked. Lookup policy is published at the new Worker `/privacy`; the old account-entry policy asset was prepared locally but not published to its historical account.
 
@@ -11,8 +11,7 @@ See [PR 7 release receipt](verification/2026-10-27-context-release.md). The foll
 
 Status on 2026-10-16 (America/Los_Angeles): shared token created and identity verified; **no service
 resources migrated and no DNS/domain cutover performed by this correction**.
-The user requested migration from `<company-email>` to
-`5566978+naijoug@users.noreply.github.com`. The workspace policy is
+The user requested migration from a company account to a personal account. The workspace policy is
 `~/Workspace/naijoug/AGENTS.md`, explicitly referenced by this
 repository's `AGENTS.md` for temporary checkouts as well.
 
@@ -23,8 +22,7 @@ or Pages (403). It is no longer used by the workspace launcher.
 
 The user authorized one shared, non-expiring user API token named
 `naijoug-workspace` for current/future projects under this workspace. It was
-created in the signed-in `5566978+naijoug@users.noreply.github.com` dashboard with access limited to
-CoupleLabs, account `[redacted]`. Live API checks verified
+created in the personal dashboard with access limited to the approved account. Live API checks verified
 both the user's email and accepted membership in that account.
 
 The private source is
@@ -66,10 +64,26 @@ npm run cf:check
 npm run test:cloudflare
 ```
 
-`cf:check` is read-only. It verifies the exact email and accepted membership in
-the candidate/approved account. The verified account ID is now recorded in `deploy/cloudflare-account.json`
-as `accountId` and in all four gateway/Pages Wrangler configs. A successful check does not itself
-write configuration or grant permission to any other account.
+### Private account binding
+
+The project-specific file `~/.config/naijoug/rememberme-cloudflare.json` is a
+regular file owned by the current user with mode 0600. Keep it outside Git.
+It stores `expectedEmail`, `accountId`, `lookupServiceId` and the inventory field
+`lookupTunnelId`. Restore it from the approved private inventory on a new Mac.
+Do not store the token in it. The wrapper always uses the shared credential path.
+
+`deploy/cloudflare-account.json` pins the SHA-256 of the exact lowercase email,
+a colon and the account ID, and the SHA-256 of the lookup service ID. Only update
+these pins after verifying the approved identity and resources. The hashes
+check for configuration mistakes. Treat the private inventory as sensitive.
+
+`cf:check` is read-only. It checks the identity pin, the live user email and
+accepted membership. The four Wrangler templates contain zero account IDs.
+For deployment the wrapper binds the verified account and, for the lookup
+gateway, the pinned VPC service. It checks ownership online before invoking
+Wrangler with a temporary mode-0600 config beside the template. The wrapper
+removes this config on return or error. The account gateway stays blocked until
+a separate verified binding is added. No target falls back to global login.
 
 The root `wrangler.jsonc` is the retained local D1/Worker path, not the live
 Tencent backend. It also has a zero account ID to prevent accidental cloud use;
@@ -77,6 +91,7 @@ do not provision that old backend as part of this ingress migration.
 
 ## Source inventory
 
+Identifiers and allocated hostnames below are redacted. Do not use placeholder hosts for DNS.
 These are recorded October 14–15 resources in the **incorrect company account**
 `<company-account-id>`. Re-inventory the live source before cutover;
 the historical records are not a current backup.
@@ -85,11 +100,11 @@ the historical records are not a current backup.
 | --- | --- | --- |
 | Account Worker | `rememberme-account` | Deploy `account-gateway/` with personal VPC binding |
 | Lookup Worker | `rememberme-lookup` | Deploy `lookup-gateway/` with personal VPC binding |
-| Account Pages | `rememberme`, allocated `[redacted]` | Create target project, deploy `account-entry/public` |
-| Lookup Pages | `rememberme-lookup`, `[redacted]` | Create target project, deploy `lookup-entry/public` |
-| Tunnel | `[redacted]` | Create personal tunnel and install a separate connector credential |
-| Lookup VPC | `[redacted]` | Recreate HTTP `127.0.0.1:8788` through personal tunnel |
-| Account VPC | `[redacted]` | Recreate HTTP `127.0.0.1:8787` through personal tunnel |
+| Account Pages | `rememberme`, allocated `historical-account.invalid` | Create target project, deploy `account-entry/public` |
+| Lookup Pages | `rememberme-lookup`, `historical-lookup.invalid` | Create target project, deploy `lookup-entry/public` |
+| Tunnel | `<resource-id>` | Create personal tunnel and install a separate connector credential |
+| Lookup VPC | `<resource-id>` | Recreate HTTP `127.0.0.1:8788` through personal tunnel |
+| Account VPC | `<resource-id>` | Recreate HTTP `127.0.0.1:8787` through personal tunnel |
 | Domains | `lookup.couplelabs.cn`, `rememberme.couplelabs.cn` | Release/rebind exact domains and update their DNSPod CNAMEs to actual new targets |
 
 The account custom domain was previously pending validation; lookup was recorded
@@ -112,8 +127,8 @@ Cloudflare credentials into the target account or use real vocabulary as fixture
    old connector for rollback. Use QUIC for the VPC path. The existing installer
    refuses overwriting its old token file; do not overwrite or reuse it.
 3. Create the two personal VPC services restricted to loopback HTTP ports 8788
-   and 8787. Verify their account ownership and connector health. Replace the
-   zero VPC IDs in the two gateway configs with returned IDs; never use source IDs.
+   and 8787. Verify their account ownership and connector health. Record verified IDs privately and pin each approved service in the wrapper.
+   Keep tracked Wrangler templates zeroed. Never use source IDs.
 4. Deploy the Workers, then create/deploy the two personal Pages projects with
    their same-account Worker service bindings. Use the guarded commands below.
    Record actual target `pages.dev` hostnames. Check static assets, health and

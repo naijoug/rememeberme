@@ -6,7 +6,7 @@ import argparse
 from functools import partial
 import hashlib
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 import plistlib
 import shutil
@@ -15,8 +15,11 @@ import subprocess
 import tempfile
 from threading import Thread
 import uuid
+import macos_signing as apple
 
-package = SourceFileLoader("mac_package", str(Path(__file__).with_name("package-macos-update.py"))).load_module()
+spec = spec_from_file_location("mac_package", Path(__file__).with_name("package-macos-update.py"))
+package = module_from_spec(spec)
+spec.loader.exec_module(package)
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
@@ -28,14 +31,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sparkle-cli", type=Path, required=True, help="Official sparkle-cli app built from the pinned source")
     parser.add_argument("--sparkle-tools", type=Path, required=True)
+    parser.add_argument("--developer-id", action="store_true",
+                        help="Upgrade the ad-hoc fixture to a Developer ID signed candidate")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="rememberme-updater-test-") as temporary:
+    signing = apple.load_signing() if args.developer_id else None
+    qa = package.ROOT / ".qa"
+    qa.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="updater-test-", dir=qa) as temporary:
         root = Path(temporary)
         runner = root / "runner/sparkle.app"
         shutil.copytree(args.sparkle_cli, runner, symlinks=True)
         framework = runner / "Contents/Frameworks/Sparkle.framework"
         shutil.rmtree(framework)
-        shutil.copytree(args.sparkle_tools.parent / "Sparkle.framework", framework, symlinks=True)
+        distribution = args.sparkle_tools.parent / "Sparkle.framework"
+        if not distribution.exists():
+            distribution = args.sparkle_tools.parent / "Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
+        shutil.copytree(distribution, framework, symlinks=True)
         runner_info = package.read_plist(runner)
         runner_info["CFBundleIdentifier"] = "com.rememberme.tests.updater-runner." + uuid.uuid4().hex
         with (runner / "Contents/Info.plist").open("wb") as stream:
@@ -68,7 +79,10 @@ def main():
         info.update(CFBundleVersion="2", CFBundleShortVersionString="1.1.0")
         with (candidate / "Contents/Info.plist").open("wb") as stream:
             plistlib.dump(info, stream)
-        package.run("codesign", "--force", "--sign", "-", candidate)
+        if signing:
+            apple.sign(candidate, signing)
+        else:
+            package.run("codesign", "--force", "--sign", "-", candidate)
         archive = site / "update.zip"
         package.run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", candidate, archive)
         signature = package.run(args.sparkle_tools / "sign_update", "--account", package.KEY_ACCOUNT, "-p", archive, capture=True).strip()
@@ -110,6 +124,12 @@ def main():
             check(True, label="real signed download and installation")
             assert package.read_plist(installed)["CFBundleVersion"] == "2"
             package.run("codesign", "--verify", "--deep", "--strict", installed)
+            if signing:
+                details = subprocess.run(["codesign", "-dv", "--verbose=4", installed],
+                                         text=True, capture_output=True, check=True).stderr
+                if f"TeamIdentifier={signing.team}" not in details.splitlines():
+                    raise AssertionError("Installed fixture has an unexpected team")
+                print("Passed: ad-hoc to Developer ID migration")
             check(False, probe=True, label="current version does not reinstall", expected_code=4)
             print("All updater checks passed; the separate SQLite fixture remained byte-identical.")
         finally:

@@ -9,8 +9,9 @@ Automatic checks default on (Sparkle's daily interval); automatic downloading
 and installation default off and can be enabled in Settings. Sparkle presents
 download progress, errors, installation and relaunch actions. Automatic installs
 normally finish at application quit. Preferences are owned by Sparkle's defaults,
-not duplicated in the vocabulary database. Disposable UI-test stores disable the
-updater entirely.
+not duplicated in the vocabulary database. Disposable UI-test stores and the
+`local-run.py mac` development bundle disable the updater. Development builds
+use a separate identifier and sandbox and cannot install the release channel.
 
 ## Trust and hosting
 
@@ -27,62 +28,72 @@ updater entirely.
   app-version metadata. Vocabulary, account credentials and source sentences
   are not sent by the updater.
 
-The current personal channel retains the existing **ad-hoc, unsandboxed** local
-distribution. It is not Developer ID signed or notarized; no company signing
-identity is selected. This retains the existing Application Support location
-and Keychain identity. The signing of update archives is independent of Apple
-code signing.
+## Local signing and storage
 
-The Xcode target remains sandbox-capable: `Mac.entitlements` declares the existing
-network/file access plus Sparkle's two installer Mach services, and the source
-Info.plist enables the installer XPC service. The local ad-hoc packaging step
-explicitly disables that service and does not apply sandbox entitlements, matching
-the currently installed app. A future move to sandboxed/Developer ID distribution
-requires a separate data-location and signing migration; do not silently change
-this release channel's sandbox policy.
+The 0.2.0 release used ad-hoc signing. Starting with the 0.2.1 candidate,
+the packaging script uses Developer ID Application signing, secure timestamps
+and the Hardened Runtime for the app and its nested Sparkle components.
+It preserves the bundle identifier, the unsandboxed user Application Support
+directory and the existing update key. macOS may ask for Keychain access after
+this signing change. Sign in again if needed. The Xcode development target
+keeps its sandbox entitlements. The distribution disables the sandbox installer
+service and leaves the app unsandboxed.
+
+As in Loom, `~/.config/naijoug/apple-release.env` links to a private iCloud
+configuration file. Only use a trusted shell file. `APPLE_RELEASE_CONFIG` can
+override its path. Set `DEVELOPER_ID_APPLICATION` and `DEVELOPMENT_TEAM` there,
+plus `NOTARY_PROFILE` for notarization. The script requires a single matching
+valid identity in Keychain. Missing or mismatched configuration stops the build.
+Private signing material stays outside this repository. Keep RememberMe's
+Sparkle Keychain account and repository independent of other apps.
 
 ## Build, sign, publish
 
-Prerequisites: Xcode/XcodeGen, the pinned official Sparkle distribution tools,
-the `naijoug.rememberme` signing key in the login Keychain and personal GitHub
-access. Build tools never create or silently replace a signing key.
+Use Xcode with the pinned SwiftPM dependency. For each new release, increment
+the Mac target's `MARKETING_VERSION` and numeric `CURRENT_PROJECT_VERSION` in
+`frontend/apple/project.yml`, run `xcodegen generate` in that directory and add
+`frontend/apple/docs/releases/VERSION.md`. Build numbers must strictly increase
+even for rollback releases.
 
-For each release, increase **both** the Mac target's `MARKETING_VERSION` and
-numeric `CURRENT_PROJECT_VERSION` in `project.yml`, regenerate Xcode, and add
-release notes. Build numbers must strictly increase even for a rollback release.
-
-From `frontend/apple`:
+From the repository root, build a local signed candidate:
 
 ```sh
-xcodegen generate
-xcodebuild -quiet -project RememberMe.xcodeproj -scheme RememberMeMac \
-  -configuration Release -destination 'generic/platform=macOS' \
-  -derivedDataPath /tmp/rememberme-updater-build \
-  -clonedSourcePackagesDirPath /tmp/rememberme-updater-packages \
-  'ARCHS=arm64 x86_64' ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
+python3 frontend/apple/scripts/package-macos-update.py
 ```
 
-From the repository root, substituting the new version and verified tools path:
+This builds both Intel and Apple silicon, checks the embedded feed and existing
+Sparkle public key, signs from the inside out, and verifies the extracted ZIP,
+signed archive and signed feed. Output is under
+`frontend/apple/.output/macos-VERSION-local/`, including `stage/Remember Me.app`,
+the ZIP, `appcast.xml`, and SHA-256 digests in `release.json`. To rerun, pass
+`--output` with a new directory. The default command does not install, notarize
+or publish. Signing uses Apple's timestamp service.
+Release builds remap the home directory and omit local debugging symbols.
+Before submission and publication, the packaging tools check ZIP contents
+for local paths, unexpected email addresses, common private key and token
+patterns and database files. Release metadata is checked separately. The
+upstream license contact is preserved. Developer ID signatures still identify
+the signing organization and team. Reusing the certificate preserves this
+public information. Review release notes and artifacts before publishing.
+
+An existing unsigned universal build and pinned tools can also be supplied
+with `--app` and `--sparkle-tools`.
+
+For an authorized production release, build from the selected clean main commit.
+The following command uploads the app to Apple. It records the submission ID in
+`notary-id.txt`, waits for acceptance, staples the ticket before signing the
+update archive and verifies the ticket and Gatekeeper assessment again after
+extraction. Retain the submission ID for follow-up if the wait times out.
 
 ```sh
-python3 frontend/apple/scripts/package-macos-update.py \
-  --app /tmp/rememberme-updater-build/Build/Products/Release/RememberMe.app \
-  --sparkle-tools /absolute/path/to/Sparkle-2.10.1/bin \
-  --output frontend/apple/.output/macos-VERSION \
-  --notes frontend/apple/docs/releases/VERSION.md
+python3 frontend/apple/scripts/package-macos-update.py --notarize
 ```
 
-The package step verifies identity, public-key match and universal architectures,
-signs nested code explicitly, preserves framework symlinks with `ditto`, signs
-and verifies the archive/feed, and writes checksums to `release.json`. Output
-must be a new directory; do not replace already released archive bytes.
-
-After verification and committing the exact application source, publish:
+After reviewing the notarized output, publish separately with personal GitHub
+access. The publisher rejects local packages and verifies the notarized ZIP.
 
 ```sh
-python3 frontend/apple/scripts/publish-macos-update.py \
-  frontend/apple/.output/macos-VERSION \
-  --sparkle-tools /absolute/path/to/Sparkle-2.10.1/bin
+python3 frontend/apple/scripts/publish-macos-update.py frontend/apple/.output/macos-VERSION-notarized
 ```
 
 The first feed publication additionally requires `--initialize-channel`. The
@@ -95,7 +106,7 @@ release is marked prerelease only to keep this infrastructure entry out of
 GitHub's latest-app release selection; its appcast items are the stable channel.
 
 Do not hand-edit an already signed appcast. Re-sign every metadata change.
-Losing the only signing key prevents this ad-hoc channel from issuing trusted
+Losing the only signing key prevents this channel from issuing trusted
 updates; retain the login Keychain through the user's normal secure backup process.
 
 ## Verification
@@ -106,16 +117,20 @@ real discovery, download, installation, no-update behavior, unavailable feeds,
 tampered feed rejection and tampered archive rejection. A separate SQLite fixture
 must remain byte-identical. It never targets or launches the user's app.
 
+After a local package build, run from `frontend/apple`:
+
 ```sh
-python3 frontend/apple/scripts/verify-macos-updater.py \
-  --sparkle-cli /absolute/path/to/built/sparkle.app \
-  --sparkle-tools /absolute/path/to/Sparkle-2.10.1/bin
+xcodebuild -quiet -project .qa/mac-release/SourcePackages/checkouts/Sparkle/Sparkle.xcodeproj \
+  -scheme sparkle-cli -configuration Release -derivedDataPath "$PWD/.qa/sparkle-cli" \
+  -destination "platform=macOS,arch=$(uname -m)" CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual ONLY_ACTIVE_ARCH=YES build
+python3 scripts/verify-macos-updater.py --developer-id \
+  --sparkle-cli .qa/sparkle-cli/Build/Products/Release/sparkle.app \
+  --sparkle-tools .qa/mac-release/SourcePackages/artifacts/sparkle/Sparkle/bin
 ```
 
-The official tool can be built from the package checkout using the
-`sparkle-cli` Xcode scheme and disposable DerivedData. See the
-[executed verification](verification/2026-10-26-auto-updates.md) for actual results
-and distinctions between fixture installation and installed-app UI acceptance.
+This tests an ad-hoc installation upgrading to a Developer ID fixture. Omit
+`--developer-id` to exercise ad-hoc upgrades. See the [0.2.0 verification](verification/2026-10-26-auto-updates.md)
+and [0.2.1 local checks](verification/2026-12-29-mac-signing.md).
 
 Existing pre-0.2.0 apps have no updater and need one bootstrap replacement.
 Subsequent releases use Sparkle to replace the app bundle; vocabulary, Keychain

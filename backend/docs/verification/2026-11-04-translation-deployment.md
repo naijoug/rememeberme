@@ -45,7 +45,7 @@ uses exact source `db61a6ee7de835196cd35a3da23d6e1ca858e35b`.
 
 ## Staging and activation
 
-SSH verified `ubuntu` on `[redacted]`, using the dedicated strict host-key
+SSH verified `ubuntu` on `<server-hostname>`, using the dedicated strict host-key
 configuration. Existing ports matched the shared port register. No port, proxy,
 firewall, DNS or Cloudflare resource was changed.
 

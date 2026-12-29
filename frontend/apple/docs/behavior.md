@@ -77,8 +77,9 @@ The Mac menu and Settings → Updates provide explicit update checks, download,
 installation and relaunch through Sparkle. Checks are enabled by default;
 automatic download/install is optional and normally completes at quit. Both
 the update feed and archive are signature-verified, with verification before
-extraction. Failure leaves the existing app available. The personal ad-hoc
-release keeps the existing unsandboxed data location. This is application
+extraction. Failure leaves the existing app available. The Developer ID
+package keeps the unsandboxed data location used by 0.2.0. Local Debug builds
+with the .local identifier and disposable UI-test sessions disable updates. This is application
 updating, independent of account vocabulary sync. See [release behavior](automatic-updates.md).
 
 ## Original-sentence review (2026-10-26)

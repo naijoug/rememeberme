@@ -3,9 +3,9 @@
 ## Personal Cloudflare account
 
 - Before external account operations, read `~/Workspace/naijoug/AGENTS.md`. This also applies to worktrees and temporary checkouts originating here.
-- Cloudflare must use verified `5566978+naijoug@users.noreply.github.com`; never use any company/team email or non-personal account for deployment.
+- Cloudflare must use the verified personal email and account pinned by the workspace policy; never use any company/team email or non-personal account for deployment.
 - Use `backend/scripts/cloudflare.mjs` for gateway/Pages deployment. It explicitly reads the shared workspace token from `~/Workspace/naijoug/.cloudflare/credentials.env` and verifies email, active membership and explicit account ID. Do not bypass it with raw Wrangler, inherited credentials or a global login.
-- Read `backend/docs/cloudflare-account-migration.md` before migration work. Zero VPC IDs intentionally block gateway deployment until personal resources are verified; historical company IDs are inventory, not deployment targets.
+- Read `backend/docs/cloudflare-account-migration.md` before migration work. Tracked Wrangler templates use zero identifiers. Only the wrapper can materialize verified private bindings. Missing bindings and historical company resources must block deployment.
 
 - The browser package is `frontend/browser-extension/` (WXT, Vue 3, TypeScript). Run extension npm commands there. The unified Node/SQLite API has its own package/lockfile under `backend/`; use its README, `.nvmrc` and package commands for backend work. Native Apple clients use Xcode / SwiftPM under `frontend/apple/`; see its README and `docs/testing.md`. The repository root has no Node package.
 - Use the package's `.nvmrc` and `npm ci`. Keep `package.json` and `package-lock.json` in sync when changing dependencies or runtime requirements.

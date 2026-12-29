@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
-  "account_id": "[redacted]",
+  "account_id": "00000000000000000000000000000000",
   "name": "rememberme-lookup",
   "pages_build_output_dir": "public",
   "compatibility_date": "2026-10-14",
