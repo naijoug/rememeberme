@@ -6,7 +6,7 @@ import argparse
 from functools import partial
 import hashlib
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 import plistlib
 import shutil
@@ -17,7 +17,9 @@ from threading import Thread
 import uuid
 import macos_signing as apple
 
-package = SourceFileLoader("mac_package", str(Path(__file__).with_name("package-macos-update.py"))).load_module()
+spec = spec_from_file_location("mac_package", Path(__file__).with_name("package-macos-update.py"))
+package = module_from_spec(spec)
+spec.loader.exec_module(package)
 
 
 class QuietHandler(SimpleHTTPRequestHandler):

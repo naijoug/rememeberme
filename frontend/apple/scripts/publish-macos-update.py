@@ -9,8 +9,10 @@ import urllib.request
 import xml.etree.ElementTree as ET
 import macos_signing as apple
 
-from importlib.machinery import SourceFileLoader
-package = SourceFileLoader("mac_package", str(Path(__file__).with_name("package-macos-update.py"))).load_module()
+from importlib.util import module_from_spec, spec_from_file_location
+spec = spec_from_file_location("mac_package", Path(__file__).with_name("package-macos-update.py"))
+package = module_from_spec(spec)
+spec.loader.exec_module(package)
 
 
 def gh(*args):
