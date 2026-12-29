@@ -1,4 +1,4 @@
-"""Package an existing Release build for the personal, ad-hoc macOS channel.
+"""Build and sign a universal Developer ID update for the personal macOS channel.
 
 Private signing material remains in Keychain. This script never publishes.
 """
@@ -15,8 +15,13 @@ import shutil
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
+from zipfile import ZipFile
+
+import macos_signing as apple
 
 ROOT = Path(__file__).resolve().parents[1]
+DERIVED = ROOT / ".qa/mac-release"
+TOOLS = DERIVED / "SourcePackages/artifacts/sparkle/Sparkle/bin"
 REPOSITORY = "naijoug/rememeberme"
 KEY_ACCOUNT = "naijoug.rememberme"
 FEED_URL = f"https://github.com/{REPOSITORY}/releases/download/macos-stable/appcast.xml"
@@ -43,6 +48,8 @@ def validate(info):
         raise ValueError("Use a three-part release version")
     if len(base64.b64decode(info.get("SUPublicEDKey", ""), validate=True)) != 32:
         raise ValueError("Missing Ed25519 public key")
+    if info.get("SUEnableAutomaticChecks") is not True or info.get("SUAutomaticallyUpdate") is not False:
+        raise ValueError("Enable automatic checks and leave automatic downloads opt-in")
     for key in ("SUVerifyUpdateBeforeExtraction", "SURequireSignedFeed"):
         if info.get(key) is not True:
             raise ValueError(f"{key} must remain enabled")
@@ -68,13 +75,67 @@ def make_appcast(info, archive, signature, download_url, notes):
     return ET.ElementTree(rss)
 
 
+def check_public_bytes(name, data):
+    # Retain upstream license attribution, including its copyright contact.
+    public_notice = name == "Remember Me.app/Contents/Resources/ThirdPartyNotices.txt"
+    payload = name.encode() + b"\n" + data
+    if (b"/Users/" in payload or b"/home/" in payload or b"\\Users\\" in payload
+            or "/Users/".encode("utf-16le") in payload
+            or b"apple-release.env" in payload or b"SQLite format 3\x00" in payload
+            or re.search(rb"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|gh[pousr]_[\w]{30,}|github_pat_[\w]{55,}", payload)
+            or re.search(r"(?i)(?:^|/)(?:\.env(?:\..*)?|[^/]+\.(?:p12|p8|pfx|key|pem|sqlite|sqlite3|mobileprovision))$", name)):
+        raise ValueError("Private path, credential or data file in release. Refusing distribution")
+    if b"@" in payload and re.search(rb"[\w.+-]@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}\b", payload):
+        if not public_notice or data != (ROOT / "Apps/macOS/ThirdPartyNotices.txt").read_bytes():
+            raise ValueError("Unexpected email address in release")
+
+
+def check_public_zip(archive):
+    with ZipFile(archive) as contents:
+        check_public_bytes("ZIP comment", contents.comment)
+        for entry in contents.infolist():
+            check_public_bytes(entry.filename, contents.read(entry))
+            if entry.comment or entry.extra:
+                check_public_bytes("ZIP metadata", entry.comment + entry.extra)
+
+
+def check_public_metadata(output, signing):
+    for name in ("release.json", "release-notes.md", "appcast.xml"):
+        data = (output / name).read_bytes()
+        check_public_bytes(name, data)
+        if any(value and value.encode() in data for value in (signing.team, signing.identity, signing.profile)):
+            raise ValueError("Unexpected Apple signing details in release metadata")
+
+
+def verify_archive(archive, info, signing, notarized):
+    check_public_zip(archive)
+    with tempfile.TemporaryDirectory(prefix="rememberme-update-archive-") as temporary:
+        run("ditto", "-x", "-k", archive, temporary)
+        extracted = Path(temporary) / "Remember Me.app"
+        apple.verify_app(extracted, signing, notarized)
+        if read_plist(extracted) != info:
+            raise ValueError("Extracted archive metadata differs from the staged app")
+        if not (extracted / "Contents/Resources/ThirdPartyNotices.txt").is_file():
+            raise ValueError("Missing bundled third-party license notices")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--app", type=Path, required=True)
-    parser.add_argument("--sparkle-tools", type=Path, required=True, help="Pinned Sparkle distribution bin directory")
-    parser.add_argument("--output", type=Path, required=True, help="New, empty release directory")
-    parser.add_argument("--notes", type=Path, required=True)
+    parser.add_argument("--app", type=Path, help="Use an existing unsigned universal Release build")
+    parser.add_argument("--notarize", action="store_true", help="Submit to Apple and staple before creating the update")
+    parser.add_argument("--sparkle-tools", type=Path, default=TOOLS, help="Pinned Sparkle distribution bin directory")
+    parser.add_argument("--output", type=Path, help="New, empty release directory")
+    parser.add_argument("--notes", type=Path)
     args = parser.parse_args()
+    signing = apple.load_signing(args.notarize)
+    if args.app is None:
+        home = Path.home()
+        run("xcodebuild", "-quiet", "-project", ROOT / "RememberMe.xcodeproj", "-scheme", "RememberMeMac",
+            "-configuration", "Release", "-destination", "generic/platform=macOS", "-derivedDataPath", DERIVED,
+            "ARCHS=arm64 x86_64", "ONLY_ACTIVE_ARCH=NO", "CODE_SIGNING_ALLOWED=NO",
+            "DEBUG_INFORMATION_FORMAT=dwarf", "GCC_GENERATE_DEBUGGING_SYMBOLS=NO",
+            f'OTHER_SWIFT_FLAGS=$(inherited) -file-prefix-map "{home}=." -debug-prefix-map "{home}=."', "build")
+        args.app = DERIVED / "Build/Products/Release/RememberMe.app"
     info = read_plist(args.app)
     validate(info)
     public_key = run(args.sparkle_tools / "generate_keys", "--account", KEY_ACCOUNT, "-p", capture=True).strip()
@@ -83,48 +144,45 @@ def main():
     architectures = set(run("lipo", "-archs", args.app / "Contents/MacOS" / info["CFBundleExecutable"], capture=True).split())
     if architectures != {"arm64", "x86_64"}:
         raise ValueError("This release channel requires a universal Apple silicon/Intel app")
+    version = info["CFBundleShortVersionString"]
+    args.notes = args.notes or ROOT / f"docs/releases/{version}.md"
+    notes = args.notes.read_text()
+    check_public_bytes("release-notes.md", notes.encode())
+    variant = "notarized" if args.notarize else "local"
+    args.output = args.output or ROOT / f".output/macos-{version}-{variant}"
     args.output.mkdir(parents=True, exist_ok=False)
     staged = args.output / "stage/Remember Me.app"
     shutil.copytree(args.app, staged, symlinks=True)
-    # Existing local installs are ad-hoc signed and unsandboxed. Keep their data
-    # location; a future sandbox/Developer-ID migration requires a separate plan.
+    # Keep the existing unsandboxed distribution and user Application Support path.
     info["SUEnableInstallerLauncherService"] = False
     with (staged / "Contents/Info.plist").open("wb") as stream:
         plistlib.dump(info, stream, sort_keys=False)
-    framework = staged / "Contents/Frameworks/Sparkle.framework"
-    for relative in ("Versions/B/XPCServices/Installer.xpc", "Versions/B/XPCServices/Downloader.xpc",
-                     "Versions/B/Autoupdate", "Versions/B/Updater.app"):
-        run("codesign", "--force", "--sign", "-", "--options", "runtime", framework / relative)
-    run("codesign", "--force", "--sign", "-", "--options", "runtime", framework)
-    run("codesign", "--force", "--sign", "-", staged)
-    run("codesign", "--verify", "--deep", "--strict", staged)
-    version = info["CFBundleShortVersionString"]
+    for component in apple.components(staged):
+        apple.sign(component, signing, preserve_entitlements=component.name == "Downloader.xpc")
+    apple.verify_app(staged, signing)
+    if args.notarize:
+        apple.notarize_app(staged, signing, args.output, check_public_zip)
+        apple.verify_app(staged, signing, notarized=True)
     archive = args.output / f"RememberMe-{version}-macOS.zip"
     run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", staged, archive)
-    with tempfile.TemporaryDirectory(prefix="rememberme-update-archive-") as temporary:
-        run("ditto", "-x", "-k", archive, temporary)
-        extracted = Path(temporary) / "Remember Me.app"
-        run("codesign", "--verify", "--deep", "--strict", extracted)
-        if read_plist(extracted) != info:
-            raise ValueError("Extracted archive metadata differs from the staged app")
-        if not (extracted / "Contents/Resources/ThirdPartyNotices.txt").is_file():
-            raise ValueError("Missing bundled third-party license notices")
+    verify_archive(archive, info, signing, args.notarize)
     signature = run(args.sparkle_tools / "sign_update", "--account", KEY_ACCOUNT, "-p", archive, capture=True).strip()
     if len(base64.b64decode(signature, validate=True)) != 64:
         raise ValueError("Invalid update signature returned by Sparkle")
     run(args.sparkle_tools / "sign_update", "--account", KEY_ACCOUNT, "--verify", archive, signature)
     appcast = args.output / "appcast.xml"
     url = f"https://github.com/{REPOSITORY}/releases/download/macos-v{version}/{archive.name}"
-    make_appcast(info, archive, signature, url, args.notes.read_text()).write(appcast, encoding="utf-8", xml_declaration=True)
+    make_appcast(info, archive, signature, url, notes).write(appcast, encoding="utf-8", xml_declaration=True)
     run(args.sparkle_tools / "sign_update", "--account", KEY_ACCOUNT, appcast)
     run(args.sparkle_tools / "sign_update", "--account", KEY_ACCOUNT, "--verify", appcast)
     manifest = {"version": version, "build": info["CFBundleVersion"], "repository": REPOSITORY,
                 "publicKey": public_key, "feedURL": FEED_URL, "downloadURL": url, "architectures": sorted(architectures),
-                "signing": "ad-hoc; Ed25519-signed archive and feed; not notarized",
+                "signing": "Developer ID Application", "notarized": args.notarize,
                 "files": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (archive, appcast)}}
     (args.output / "release.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    shutil.copy2(args.notes, args.output / "release-notes.md")
-    print(json.dumps(manifest, indent=2))
+    (args.output / "release-notes.md").write_text(notes)
+    check_public_metadata(args.output, signing)
+    print(f"Verified {version} ({info['CFBundleVersion']}) [{variant}] in {args.output}")
 
 
 if __name__ == "__main__":

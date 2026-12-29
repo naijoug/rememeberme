@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "rememberme-account",
-  "account_id": "[redacted]",
+  "account_id": "00000000000000000000000000000000",
   "main": "index.ts",
   "compatibility_date": "2026-10-14",
   "workers_dev": false,

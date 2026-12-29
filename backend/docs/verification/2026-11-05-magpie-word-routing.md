@@ -134,7 +134,7 @@ Verified documentation differences handled:
 
 Implementation commit `8b3ca3fd4e8756c7a6d6c1237eb212713889c22a` was pushed to
 `naijoug/rememeberme` before activation. GitHub identity was verified as `naijoug`.
-SSH verified `ubuntu` on `[redacted]` using the dedicated strict host-key config.
+SSH verified `ubuntu` on `<server-hostname>` using the dedicated strict host-key config.
 
 - Active runtime: `/opt/rememberme/releases/20261105-routing-8b3ca3f-4f083178/runtime`.
 - Previous runtime retained: `/opt/rememberme/releases/20261104-translation-db61a6e-0fc87366/runtime`.

@@ -164,7 +164,10 @@ Separate interactive acceptance requires a disposable vocabulary and a screen co
 ## macOS updater
 
 The Mac target pins Sparkle through Xcode; shared SwiftPM tests stay independent
-of that dependency. The updater is disabled for disposable UI-test stores.
+of that dependency. The updater is disabled for disposable UI-test stores and the local
+development bundle. Run `python3 frontend/apple/scripts/test-macos-update.py`
+from the root for synthetic release-policy checks. Use `--developer-id` on
+the fixture below to exercise the transition from an ad-hoc installation.
 Run the real signed-update fixture in `scripts/verify-macos-updater.py` as
 documented in [automatic updates](automatic-updates.md). It tests discovery,
 download/install, current-version handling, unavailable feeds and signature

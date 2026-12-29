@@ -12,17 +12,17 @@ Sentence explanation is enabled on the verified personal lookup origin:
 - Runtime: `/opt/rememberme/releases/20261027-context-fac9579f94d8/runtime`.
 - Model setting remains `group/translator`; no group membership/routing policy was changed.
 - Release archive SHA-256: `fac9579f94d86cfa7ce541148aee80aee9b19a0a57b28301b51c120ae49d217d`.
-- Final Worker version: `[redacted]`.
+- Final Worker version: `<resource-id>`.
 
 The normal word path, account origin and existing database remain in place. No new database migration was added, no DNS/domain cutover was performed and no old-company resources were read or modified. This is a new personal lookup ingress; it does not claim the earlier account/domain migration is complete.
 
 ## Account and resource verification
 
-The project wrapper verified `5566978+naijoug@users.noreply.github.com`, accepted membership and account `[redacted]` before writes. Personal inventory initially contained no Remember Me tunnel, Pages project or VPC service. Provisioning used the same explicit credential source and verification functions; gateway deployments used `scripts/cloudflare.mjs`, including its VPC ownership check.
+The project wrapper verified `<personal-email>`, accepted membership and account `<personal-account-id>` before writes. Personal inventory initially contained no Remember Me tunnel, Pages project or VPC service. Provisioning used the same explicit credential source and verification functions; gateway deployments used `scripts/cloudflare.mjs`, including its VPC ownership check.
 
 The new connector uses a private token file and a separate `rememberme-personal-lookup-tunnel.service`. The tunnel's public ingress defaults to 404. Its HTTP VPC service is restricted to `127.0.0.1:8788`; the lookup bridge still excludes account/auth routes. Original connectors remain available for rollback. The temporary local/remote transfer copies of the new tunnel token were removed; the persistent server credential remains root-owned mode 0600.
 
-[Personal resource receipt](assets/2026-10-27-pr7/personal-resources.json) records the tunnel/VPC IDs. The account gateway's zero VPC placeholder remains intentionally blocked. Workers/Pages account policy was not weakened or bypassed.
+[Personal resource receipt](assets/2026-10-27-pr7/personal-resources.json) omits the private tunnel and VPC identifiers. The account gateway's zero VPC placeholder remains intentionally blocked. Workers/Pages account policy was not weakened or bypassed.
 
 ## Model and retention acceptance
 
@@ -43,7 +43,7 @@ Primary references: [Magpie privacy/archiving](https://usemagpie.ai/docs/privacy
 
 ## Deployment and rollback
 
-SSH verified `ubuntu` on `[redacted]` using the dedicated host-key-checked configuration. Server Node is 22.23.2. Before activation, the candidate archive checksum/member paths and every migration's bytes were checked. A consistent SQLite backup passed integrity/foreign-key checks. Environment and bridge backups were retained privately on the host.
+SSH verified `ubuntu` on `<server-hostname>` using the dedicated host-key-checked configuration. Server Node is 22.23.2. Before activation, the candidate archive checksum/member paths and every migration's bytes were checked. A consistent SQLite backup passed integrity/foreign-key checks. Environment and bridge backups were retained privately on the host.
 
 1. Staged and live-tested the candidate without changing the active API.
 2. Deployed the personal Worker and verified HTTPS health.

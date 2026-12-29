@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, writeFileSync, chmodSync, symlinkSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync, chmodSync, symlinkSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { apiGet, deploymentArgs, isolatedEnvironment, readToken, verifyIdentity } from './cloudflare.mjs';
+import { apiGet, bindTemplate, withPrivateConfig, readPolicy, deploymentArgs, isolatedEnvironment, readToken, verifyIdentity } from './cloudflare.mjs';
 
 const accountId = 'a'.repeat(32);
-const policy = { expectedEmail: '5566978+naijoug@users.noreply.github.com', accountId };
+const hash = value => createHash('sha256').update(value).digest('hex');
+const expectedEmail = 'operator@example.test';
+const policy = { expectedEmail, accountId, identityHash: hash(`${expectedEmail}:${accountId}`) };
 const membership = { status: 'accepted', account: { id: accountId } };
 const response = (result) => ({ result });
 const identityApi = async (path) => response(path === 'user' ? { email: policy.expectedEmail } : [membership]);
@@ -92,11 +94,11 @@ test('only exact prepared deployment targets can be selected', () => {
   assert.throws(() => deploymentArgs('account-gateway', { ...gateway, env: { production: {} } }, accountId), /Named environments/);
 });
 
-test('rejects wrong account, old VPC bindings, and migration placeholders', () => {
+test('rejects wrong account and migration placeholders', () => {
   for (const wrongId of ['9'.repeat(32), '0'.repeat(32), 'b'.repeat(32)]) {
     assert.throws(() => deploymentArgs('account-gateway', { ...gateway, account_id: wrongId }, accountId), /pin/);
   }
-  for (const service_id of ['[redacted]', '[redacted]', '00000000-0000-0000-0000-000000000000']) {
+  for (const service_id of ['00000000-0000-0000-0000-000000000000', 'bad']) {
     assert.throws(() => deploymentArgs('account-gateway', { ...gateway, vpc_services: [{ service_id }] }, accountId), /VPC service/);
   }
 });
@@ -104,4 +106,40 @@ test('rejects wrong account, old VPC bindings, and migration placeholders', () =
 test('Pages deployment pins project, branch and config', () => {
   assert.deepEqual(deploymentArgs('account-entry', { name: 'rememberme', account_id: accountId }, accountId),
     ['pages', 'deploy', 'account-entry/public', '--project-name', 'rememberme', '--branch', 'main', '--config', 'account-entry/wrangler.jsonc']);
+});
+
+test('edited private identity is rejected before network access', async () => {
+  for (const edit of [{ expectedEmail: 'owner@example.test' }, { accountId: 'b'.repeat(32) }]) {
+    await assert.rejects(verifyIdentity({ ...policy, ...edit }, 'fixture', () => assert.fail()), /identity policy/);
+  }
+});
+
+test('binds only approved resource IDs to clean templates and blocks the account gateway', () => {
+  const lookupServiceId = gateway.vpc_services[0].service_id;
+  const pins = { ...policy, lookupServiceId, lookupServiceHash: hash(lookupServiceId) };
+  const template = { name: 'rememberme-lookup', account_id: '0'.repeat(32),
+    vpc_services: [{ binding: 'LOOKUP_SERVICE', service_id: '00000000-0000-0000-0000-000000000000' }] };
+  const bound = bindTemplate('lookup-gateway', template, pins);
+  assert.equal(bound.vpc_services[0].service_id, lookupServiceId);
+  assert.equal(bound.account_id, accountId);
+  assert.throws(() => bindTemplate('lookup-gateway', bound, pins), /unbound/);
+  assert.throws(() => bindTemplate('account-gateway', template, pins), /No approved/);
+  assert.throws(() => bindTemplate('lookup-gateway', template, { ...pins, lookupServiceId: 'edited' }), /incorrect/);
+  assert.throws(() => bindTemplate('lookup-gateway', template, policy), /incorrect/);
+  assert.equal(bindTemplate('account-entry', { account_id: '0'.repeat(32) }, pins).account_id, accountId);
+});
+
+test('private config is restricted, cannot set its own pins and is removed on failure', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rememberme-private-'));
+  try {
+    assert.throws(() => withPrivateConfig(dir, policy, path => {
+      assert.equal(statSync(path).mode & 0o777, 0o600);
+      assert.deepEqual(JSON.parse(readFileSync(path)), policy);
+      assert.notEqual(readPolicy(path).identityHash, policy.identityHash);
+      chmodSync(path, 0o644);
+      assert.throws(() => readPolicy(path), /0600/);
+      throw new Error('simulated failure');
+    }), /simulated failure/);
+    assert.deepEqual(readdirSync(dir), []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
