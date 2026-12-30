@@ -77,22 +77,22 @@ struct ScreenshotSheet: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Add from screenshot").font(.title2)
+                    Text("截图取词").font(.journal(24))
                     if reading {
-                        ProgressView("Reading text on this Mac…")
+                        ProgressView("正在本机识别文字…")
                     } else if let failure {
                         Text(verbatim: failure.localizedDescription).foregroundStyle(.secondary)
                     } else {
                         review
                     }
                     HStack {
-                        Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                        Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                         Spacer()
                         if !reading {
-                            Button("Select again") { attempt = UUID() }
+                            Button("重新框选") { attempt = UUID() }
                             if failure == nil {
                                 let selection = ScreenshotWord(word: word, sentence: sentence)
-                                Button("Confirm word and sentence") { confirmed = selection }
+                                Button("确认单词和原句") { confirmed = selection }
                                     .disabled(selection == nil)
                             }
                         }
@@ -100,7 +100,7 @@ struct ScreenshotSheet: View {
                 }.padding(24)
             }
         }
-        .frame(width: 540)
+        .frame(width: 540).modifier(PaperSurface())
         .task(id: attempt) {
             guard session.isCurrent(model) else { return }
             reading = true
@@ -125,15 +125,15 @@ struct ScreenshotSheet: View {
 
     private var review: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Original sentence").font(.headline)
-            TextField("Correct the recognized text", text: $sentence, axis: .vertical)
+            Text("原句").font(.headline)
+            TextField("校对识别结果", text: $sentence, axis: .vertical)
                 .lineLimit(3...7).accessibilityIdentifier("screenshot-sentence")
-            Text("Target word").font(.headline)
+            Text("目标词").font(.headline)
             HStack {
-                TextField("One English word from the sentence", text: $word)
+                TextField("原句中的英文单词", text: $word)
                     .accessibilityIdentifier("screenshot-word")
                 let choices = ScreenshotWord.candidates(in: sentence)
-                Menu("Choose word") {
+                Menu("选择单词") {
                     ForEach(choices, id: \.self) { choice in
                         Button { word = choice } label: { Text(verbatim: choice) }
                     }
@@ -144,7 +144,7 @@ struct ScreenshotSheet: View {
             } else if ScreenshotWord(word: word, sentence: sentence) == nil {
                 Text("Choose or enter a single English word that appears in the sentence.").foregroundStyle(.secondary)
             }
-            Text("Check both fields before continuing. Look up may send the word online. Save adds the word to your current vocabulary. The sentence stays local and is included in complete backups.")
+            Text("请先校对。查询时可能在线发送该词，保存后加入当前词库。原句保留在本机及完整备份中。")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

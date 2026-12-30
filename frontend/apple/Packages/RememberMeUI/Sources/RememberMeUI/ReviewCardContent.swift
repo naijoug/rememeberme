@@ -56,6 +56,16 @@ struct ReviewCardContent: Equatable {
         return nil
     }
 
+    static func cloze(_ word: String, in text: String) -> String? {
+        guard !word.isEmpty else { return nil }
+        var rest = text, result = ""
+        while let range = wordRange(word, in: rest) {
+            result += String(rest[..<range.lowerBound]) + "______"
+            rest = String(rest[range.upperBound...])
+        }
+        return result.isEmpty ? nil : result + rest
+    }
+
     static func containsWord(_ word: String, in text: String) -> Bool { wordRange(word, in: text) != nil }
 
     private static func excerpt(_ text: String, word: String) -> String {

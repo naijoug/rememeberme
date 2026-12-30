@@ -5,7 +5,7 @@ struct ImportPreviewView: View {
     @ObservedObject var model: VocabularyModel
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Import preview").font(.title2)
+            Text("导入预览").font(.title2)
             if let preview = model.preview {
                 Text(preview.alreadyImported ? "This snapshot has already been imported." : "\(preview.entries.count) changes ready to save.")
                 if preview.mode == .legacyMerge { Text("Importing this file again adds its counts and history again.") }
@@ -19,8 +19,8 @@ struct ImportPreviewView: View {
                                 if preview.mode == .restoreMerge {
                                     Picker("Resolve conflict", selection: Binding(get: { model.restoreChoices[conflict.id] ?? .keepCurrent },
                                         set: { model.restoreChoices[conflict.id] = $0 })) {
-                                        Text("Keep current").tag(RestoreChoice.keepCurrent)
-                                        if conflict.canUseBackup { Text("Use backup value").tag(RestoreChoice.useBackup) }
+                                        Text("保留当前值").tag(RestoreChoice.keepCurrent)
+                                        if conflict.canUseBackup { Text("使用备份值").tag(RestoreChoice.useBackup) }
                                     }.disabled(model.busy || model.resolving)
                                     if conflict.canUseBackup && model.restoreChoices[conflict.id] == .useBackup {
                                         ForEach(LocalRestoreField.allCases, id: \.self) { field in
@@ -53,16 +53,16 @@ struct ImportPreviewView: View {
                     }
                 }
                 HStack {
-                    Button(model.busy ? "Cancel import" : "Cancel", role: .cancel) {
+                    Button(model.busy ? "Cancel import" : "取消", role: .cancel) {
                         if model.busy { model.cancelImport() } else { model.dismissPreview() }
                     }
-                    Button("Import") { model.startImport() }
+                    Button("确认导入") { model.startImport() }
                         .disabled(model.busy || model.resolving || preview.alreadyImported || !preview.conflicts.isEmpty)
                 }
                 if model.busy { ProgressView(value: model.importProgress) { Text(model.status) } }
                 if model.resolving { ProgressView("Updating preview") }
             }
-        }.padding(24).frame(minWidth: 300, idealWidth: 520)
+        }.padding(24).modifier(PaperSurface()).frame(minWidth: 300, idealWidth: 520)
         .interactiveDismissDisabled(model.busy || model.resolving)
     }
     private func fieldLabel(_ field: LocalRestoreField) -> String {

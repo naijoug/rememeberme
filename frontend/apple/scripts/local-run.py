@@ -8,6 +8,7 @@ import platform
 import plistlib
 import subprocess
 import time
+import uuid
 from pathlib import Path
 
 APPLE = Path(__file__).resolve().parents[1]
@@ -30,9 +31,14 @@ def build(target, scheme, destination, *settings):
     return derived / 'Build/Products'
 
 
-def mac():
-    products = build('mac', 'RememberMeMac', f'platform=macOS,arch={platform.machine()}',
-                     'CODE_SIGN_IDENTITY=-', 'REMEMBERME_MAC_BUNDLE_ID=' + MAC_ID)
+def fixture_args(enabled):
+    return ['-rememberme-test-store', 'ui-' + str(uuid.uuid4()), '-rememberme-test-review-context'] if enabled else []
+
+
+def mac(fixture=False):
+    identifier = MAC_ID + '.fixture' if fixture else MAC_ID
+    products = build('mac-fixture' if fixture else 'mac', 'RememberMeMac', f'platform=macOS,arch={platform.machine()}',
+                     'CODE_SIGN_IDENTITY=-', 'REMEMBERME_MAC_BUNDLE_ID=' + identifier)
     app = products / 'Debug/RememberMe.app'
     # Ask only this development app to quit normally before opening the new binary.
     stopped = output('osascript', '-l', 'JavaScript', '-e', '''function run([identifier, path]) {
@@ -46,7 +52,7 @@ def mac():
             app.terminate;
         }
         return pids.join(' ');
-    }''', MAC_ID, app)
+    }''', identifier, app)
     for pid in stopped.split():
         for _ in range(100):
             try:
@@ -56,7 +62,7 @@ def mac():
             time.sleep(0.1)
         else:
             raise SystemExit('Close the local RememberMe app and retry.')
-    run('open', '-n', app)
+    run('open', '-n', app, *(['--args'] + fixture_args(True) if fixture else []))
     print('Opened', app, flush=True)
 
 
@@ -94,7 +100,7 @@ def rebuild_on_changes():
         time.sleep(2)
 
 
-def simulator(udid):
+def simulator(udid, fixture=False):
     devices = json.loads(output('xcrun', 'simctl', 'list', 'devices', 'available', '-j'))['devices']
     phones = [device for runtime, group in devices.items() if '.iOS-' in runtime
               for device in group if device['name'].startswith('iPhone')]
@@ -106,7 +112,7 @@ def simulator(udid):
     run('xcrun', 'simctl', 'bootstatus', udid, '-b')
     app = products / 'Debug-iphonesimulator/RememberMeiOS.app'
     run('xcrun', 'simctl', 'install', udid, app)
-    run('xcrun', 'simctl', 'launch', '--terminate-running-process', udid, 'com.rememberme.app.ios')
+    run('xcrun', 'simctl', 'launch', '--terminate-running-process', udid, 'com.rememberme.app.ios', *fixture_args(fixture))
     developer = Path(output('xcode-select', '-p'))
     viewers = [developer / 'Applications/Simulator.app', developer.parent / 'Applications/DeviceHub.app']
     for viewer in viewers:
@@ -129,8 +135,12 @@ def device(udid, config):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     targets = parser.add_subparsers(dest='target', required=True)
-    targets.add_parser('mac').add_argument('--watch', action='store_true')
-    targets.add_parser('ios').add_argument('--udid', help='iPhone Simulator UDID')
+    mac_options = targets.add_parser('mac').add_mutually_exclusive_group()
+    mac_options.add_argument('--watch', action='store_true')
+    mac_options.add_argument('--fixture', action='store_true')
+    ios = targets.add_parser('ios')
+    ios.add_argument('--udid', help='iPhone Simulator UDID')
+    ios.add_argument('--fixture', action='store_true')
     physical = targets.add_parser('device')
     physical.add_argument('--udid', required=True, help='physical iPhone UDID')
     physical.add_argument('--config', type=Path, default=APPLE / 'Configuration/Signing.local.xcconfig')
@@ -139,8 +149,8 @@ if __name__ == '__main__':
         if options.watch:
             watch_mac()
         else:
-            mac()
+            mac(options.fixture)
     elif options.target == 'ios':
-        simulator(options.udid)
+        simulator(options.udid, options.fixture)
     else:
         device(options.udid, options.config)

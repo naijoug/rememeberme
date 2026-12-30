@@ -154,9 +154,10 @@ import Combine
         defer { if queryID == id { loadingEntries = false } }
         do {
             guard let repository else { return }
-            let results = try await repository.entries(search: search, sort: sort, limit: 101)
+            let filtered = !search.isEmpty
+            let results = try await filtered ? repository.studyEntries(query: search, sort: sort) : repository.entries(sort: sort, limit: 101)
             guard queryID == id, !Task.isCancelled else { return }
-            entries = Array(results.prefix(100)); hasMoreEntries = results.count > 100
+            entries = filtered ? results : Array(results.prefix(100)); hasMoreEntries = !filtered && results.count > 100
             await select()
         } catch { self.error = error.localizedDescription }
     }
@@ -483,7 +484,7 @@ import Combine
         guard let detail, let repository else { return }
         guard expectedOwner == nil || expectedOwner == repository.owner else { error = AuthenticationError.superseded.localizedDescription; return }
         let scope = scopeID
-        do { try await repository.delete(detail.id); guard scopeID == scope else { return }; selection = nil; self.detail = nil; await reload() }
+        do { try await repository.delete(detail.id); guard scopeID == scope else { return }; selection = nil; self.detail = nil; await reload(); try await repository.discardCopies(detail) }
         catch { self.error = error.localizedDescription }
     }
 

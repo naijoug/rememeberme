@@ -24,13 +24,11 @@ public struct RememberMeRootView: View {
     @State private var importMode: ImportMode = .firstMigration
     @State private var adding = false
     @State private var editing = false
-    @State private var deleting = false
     @State private var exporting = false
     @State private var exportWarning = false
     @State private var replacing = false
     @State private var reviewing = false
     @State private var settings = false
-    @State private var sidebarSelection: String?
     @State private var showingCaptures = false
     #if os(macOS)
     @State private var screenshot: ScreenshotSession?
@@ -38,7 +36,6 @@ public struct RememberMeRootView: View {
     @State private var showingImportRecovery = false
     @State private var addingOwner = "anonymous"
     @State private var editingOwner = "anonymous"
-    @State private var deletingOwner = "anonymous"
     @State private var importingOwner = "anonymous"
     @AppStorage("rememberme.appearance") private var appearance = "system"
     @Environment(\.scenePhase) private var scenePhase
@@ -56,152 +53,170 @@ public struct RememberMeRootView: View {
             account.synchronize(automatic: false)
         }
     }
-    private var navigation: some View {
-        NavigationSplitView {
-            // NavigationLink can write this binding during a SwiftUI update.
-            // Keep that write in view state; publish model changes in onChange.
-            List(selection: $sidebarSelection) {
-                ForEach(model.entries) { entry in
-                    NavigationLink(value: entry.id) {
-                        HStack {
-                            Text(verbatim: entry.word).font(.system(.body, design: .serif))
-                            Spacer()
-                            Text(entry.count.map { $0.formatted() } ?? "Not recorded").foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                if model.hasMoreEntries {
-                    Button("Show more words") { Task { await model.moreEntries() } }.disabled(model.loadingEntries)
-                }
-                if model.loadingEntries { ProgressView("Loading words") }
-            }
-            .overlay {
-                if model.entries.isEmpty && model.repository != nil {
-                    ContentUnavailableView(model.search.isEmpty ? "Your vocabulary, on this device" : "No matching words",
-                        systemImage: "book", description: Text(model.search.isEmpty
-                            ? "Add a word or import an exported extension JSON." : "Try another search."))
-                }
-            }
+    @StateObject private var studio = Studio()
+    @StateObject private var voice = ReaderVoice()
+    @State private var collapsed = false
+    @Environment(\.colorScheme) private var scheme
+    @FocusState private var searching: Bool
+
+    private func newWord() { addingOwner = model.activeOwner; adding = true }
+    private func screenshotWord() {
+        #if os(macOS)
+        if model.lookup != nil { screenshot = ScreenshotSession(model: model) }
+        #endif
+    }
+    private func editor() { editingOwner = model.activeOwner; editing = true }
+
+    @ViewBuilder private var sections: some View {
+        ForEach(StudioPage.allCases) { page in
+            Button(page.rawValue, systemImage: page.symbol) { studio.open(page) }
+        }
+    }
+    private var options: some View {
+        Menu {
             #if os(macOS)
-            .navigationTitle("RememberMe")
-            #else
-            .navigationTitle("Remember Me")
+            Button("截图取词…", action: screenshotWord)
+                .keyboardShortcut("k", modifiers: [.command, .shift])
+                .disabled(model.lookup == nil || screenshot != nil)
             #endif
-            .searchable(text: $model.search, prompt: "Search vocabulary")
-            .toolbar {
-                ToolbarItem { Button { addingOwner = model.activeOwner; adding = true } label: { Label("Add word", systemImage: "plus") }.disabled(model.repository == nil || model.busy) }
-                ToolbarItem {
-                    Button { reviewing = true } label: { Label("Learn words", systemImage: "rectangle.on.rectangle") }
-                        .keyboardShortcut("r", modifiers: [.command, .shift])
-                        .disabled(model.repository == nil || model.busy)
-                }
-                ToolbarItem {
-                    Menu {
-                        #if os(macOS)
-                        Button("Add from screenshot…") { screenshot = ScreenshotSession(model: model) }
-                            .keyboardShortcut("k", modifiers: [.command, .shift])
-                            .disabled(model.lookup == nil || screenshot != nil)
-                        Divider()
-                        #endif
-                        Button("Import extension snapshot") { importingOwner = model.activeOwner; importMode = .firstMigration; importing = true }
-                        Button("Merge legacy JSON (adds counts again)") { importingOwner = model.activeOwner; importMode = .legacyMerge; importing = true }
-                        Button("Restore complete backup (merge)") { importingOwner = model.activeOwner; importMode = .restoreMerge; importing = true }
-                        Button("Replace anonymous vocabulary…") { replacing = true }.disabled(model.activeOwner != "anonymous")
-                        Button("Interrupted imports (\(model.interruptedImports.count))") { showingImportRecovery = true }
-                        Divider()
-                        Button("Today’s review") { reviewing = true }
-                        Button("Settings") { settings = true }
-                        Button("Shared drafts (\(model.captures.count))") { showingCaptures = true }
-                        Divider()
-                        Button("Export complete backup") { Task { await model.prepareExport(legacy: false) } }
-                        Button("Export legacy JSON…") { Task { await model.prepareExport(legacy: true) } }
-                        Divider()
-                        Button("Sort by count") { model.sort = .count; Task { await model.reload() } }
-                        Button("Sort by updated time") { model.sort = .updated; Task { await model.reload() } }
-                    } label: { Label("Options", systemImage: "ellipsis") }
-                    .disabled(model.repository == nil || model.busy)
-                }
+            Button("共享草稿 (\(model.captures.count))") { showingCaptures = true }
+            Divider()
+            Button("导入浏览器词库") { importingOwner = model.activeOwner; importMode = .firstMigration; importing = true }
+            Button("合并旧版 JSON（会再次累加计数）") { importingOwner = model.activeOwner; importMode = .legacyMerge; importing = true }
+            Button("合并完整备份") { importingOwner = model.activeOwner; importMode = .restoreMerge; importing = true }
+            Button("替换本机词库…") { replacing = true }.disabled(model.activeOwner != "anonymous")
+            Button("中断的导入 (\(model.interruptedImports.count))") { showingImportRecovery = true }
+                .accessibilityIdentifier("Interrupted imports (\(model.interruptedImports.count))")
+            Divider()
+            Button("导出完整备份") { Task { await model.prepareExport(legacy: false) } }
+            Button("导出兼容版 JSON…") { Task { await model.prepareExport(legacy: true) } }
+            Divider()
+            Button("设置") { settings = true }.accessibilityIdentifier("Settings")
+        } label: { Image(systemName: "ellipsis.circle").frame(width: 29, height: 30) }
+        .disabled(model.repository == nil || model.busy)
+        .accessibilityLabel("更多选项").accessibilityIdentifier("Options")
+        .fixedSize()
+    }
+
+    private var controls: some View {
+        HStack(spacing: 12) {
+            #if os(macOS)
+            Button { if studio.page == .dictate { studio.open(.today) } else { collapsed.toggle() } } label: { Image(systemName: "sidebar.left") }.help("切换侧边栏").accessibilityIdentifier("studio-home")
+            if studio.page != .today && studio.page != .dictate {
+                Button { studio.open(.today) } label: { Image(systemName: "chevron.left") }.help("回到今天")
             }
-            .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 8) {
-                    #if os(macOS)
-                    Divider()
+            Spacer()
+            Text("Remember Me").font(.headline)
+            Spacer()
+            if studio.page != .dictate {
+            HStack {
+                Image(systemName: "magnifyingglass")
+                TextField("搜索单词、原句或笔记", text: $model.search).focused($searching)
+                    .textFieldStyle(.plain)
+                    .onChange(of: model.search) { if !model.search.isEmpty && studio.page != .library { studio.open(.library) } }
+                if !model.search.isEmpty {
+                    Button { model.search = "" } label: { Image(systemName: "xmark.circle.fill") }
+                }
+            }.foregroundStyle(.secondary).padding(.horizontal, 11).padding(.vertical, 7)
+                .frame(maxWidth: 243).background(Paper(scheme: scheme).sidebar, in: Capsule())
+                .overlay(Capsule().stroke(.secondary.opacity(0.24)))
+            }
+            #else
+            Menu { sections } label: { Label("学习", systemImage: "line.3.horizontal") }.labelStyle(.iconOnly)
+            Spacer()
+            Text("Remember Me").font(.headline)
+            Spacer()
+            #endif
+            Button(action: newWord) { Image(systemName: "plus").frame(width: 30, height: 32).contentShape(Rectangle()) }
+                .accessibilityLabel("添加单词").accessibilityIdentifier("Add word")
+                .help("添加单词").keyboardShortcut("n", modifiers: [.command, .shift]).disabled(model.lookup == nil || model.busy)
+            Button { reviewing = true } label: { Image(systemName: "rectangle.on.rectangle").frame(width: 30, height: 32).contentShape(Rectangle()) }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .accessibilityIdentifier("Learn words").accessibilityLabel("今日复习")
+                .disabled(model.repository == nil || model.busy)
+            options
+        }.buttonStyle(.plain).font(.system(size: 16)).padding(.horizontal, 20).padding(.vertical, 9)
+    }
+
+    @ViewBuilder private var workspace: some View {
+        switch studio.page {
+        case .today:
+            TodayView(studio: studio, review: { reviewing = true }, add: newWord)
+        case .library:
+            VocabularyLibrary(model: model, studio: studio, add: newWord, edit: editor, screenshot: screenshotWord)
+        case .sources: SourcesView(model: model, studio: studio)
+        case .dictate: DictationView(words: studio.practice.isEmpty ? studio.recent : studio.practice)
+        case .reading: ReadingView(studio: studio)
+        case .senses: SenseExercise(extra: studio.quiz)
+        case .rewrite: RewriteView(words: studio.practice.isEmpty ? studio.recent : studio.practice)
+        case .conversation: DialogueView(studio: studio)
+        }
+    }
+
+    private var navigation: some View {
+        HStack(spacing: 0) {
+            #if os(macOS)
+            if !collapsed && studio.page != .dictate {
+                StudioSidebar(studio: studio, settings: $settings)
+            }
+            #endif
+            VStack(spacing: 0) {
+                controls
+                if model.repository == nil {
+                    ProgressView(model.status).frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    workspace.id(studio.visit).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .opacity(reviewing ? 0 : 1).accessibilityHidden(reviewing)
+                }
+                #if os(iOS)
+                Divider()
+                HStack {
+                    ForEach([StudioPage.today, .library, .dictate], id: \.self) { page in
+                        Button { studio.open(page) } label: {
+                            VStack(spacing: 3) {
+                                Image(systemName: page.symbol)
+                                Text(page.rawValue).font(.caption)
+                            }.frame(maxWidth: .infinity)
+                        }.accessibilityIdentifier("studio-\(page.id)").foregroundStyle(studio.page == page ? Paper(scheme: scheme).blue : Paper(scheme: scheme).secondary)
+                    }
                     Button { settings = true } label: {
-                        Label("Settings", systemImage: "gearshape")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(8)
-                            .background(settings ? Color.accentColor.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("open-settings")
-                    .padding(.horizontal, 12)
-                    #endif
-                    Text(model.status).font(.caption).foregroundStyle(.secondary).padding(.bottom, 12)
-                }
+                        VStack(spacing: 3) { Image(systemName: "gearshape"); Text("设置").font(.caption) }.frame(maxWidth: .infinity)
+                    }.accessibilityIdentifier("Settings")
+                }.buttonStyle(.plain).padding(.vertical, 9)
+                #endif
             }
-            .navigationSplitViewColumnWidth(min: 280, ideal: 300, max: 360)
-        } detail: {
-            vocabularyDetail
+        }.foregroundStyle(Paper(scheme: scheme).ink)
+        .modifier(PaperSurface()).environmentObject(voice)
+        .onChange(of: studio.visit) {
+            voice.stop()
+            if studio.page != .library { model.search = ""; searching = false }
         }
+        .onDisappear { voice.stop() }
     }
-    @ViewBuilder private var vocabularyDetail: some View {
-        if reviewing {
-            ContentUnavailableView("Review in progress", systemImage: "book.closed",
-                description: Text("Close review to return to the word details."))
-        } else if let entry = model.detail {
-            let owner = model.activeOwner
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text(verbatim: entry.word).font(.system(.largeTitle, design: .serif))
-                    Text("Forgotten: \(entry.count.map { $0.formatted() } ?? "Not recorded")").foregroundStyle(.secondary)
-                    HStack {
-                        Button("Record once forgotten") { Task { await model.record(expectedOwner: owner) } }
-                        Button("Reset count") { Task { await model.reset(expectedOwner: owner) } }
-                    }
-                    Text("Reset keeps all history.").font(.caption).foregroundStyle(.secondary)
-                    DefinitionText(definition: entry.definition)
-                    Button("Edit definition and notes") { editingOwner = owner; editing = true }.disabled(model.lookup == nil)
-                    if !entry.notes.isEmpty { Text(verbatim: entry.notes) }
-                    if let origin = entry.captureOrigin {
-                        Text("Shared source").font(.headline)
-                        if !origin.text.isEmpty { Text(verbatim: origin.text).textSelection(.enabled) }
-                        if let url = origin.navigableURL { Link(destination: url) { Text(verbatim: origin.sourceURL ?? "") } }
-                        else if let source = origin.sourceURL { Text(verbatim: source).font(.caption) }
-                    }
-                    Text("Records (\(model.recordCount))").font(.headline)
-                    ForEach(Array(model.records.enumerated()), id: \.element.id) { index, record in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Record \(model.recordCount - index)").font(.caption).foregroundStyle(.secondary)
-                            Text(verbatim: record.context.isEmpty ? "No context recorded" : record.context)
-                            Text(formatTimestamp(record.timestamp)).font(.caption).foregroundStyle(.secondary)
-                            if let url = record.navigableURL { Link(destination: url) { Text(verbatim: record.url) }.font(.caption) }
-                            else if !record.url.isEmpty { Text(verbatim: record.url).font(.caption) }
-                        }.textSelection(.enabled)
-                        Divider()
-                    }
-                    if model.records.count < model.recordCount {
-                        Button("Show more records") { Task { await model.moreRecords() } }.disabled(model.loadingRecords)
-                    }
-                    if model.loadingRecords { ProgressView("Loading records") }
-                    Button("Delete word", role: .destructive) { deletingOwner = owner; deleting = true }
-                }.padding(24).frame(maxWidth: 720, alignment: .leading)
-            }.navigationTitle(entry.word)
-            .alert("Delete this word and its history?", isPresented: $deleting) {
-                Button("Cancel", role: .cancel) {}
-                Button("Delete", role: .destructive) { Task { await model.delete(expectedOwner: deletingOwner) } }
-            }
-        } else {
-            ContentUnavailableView("Your vocabulary, on this device", systemImage: "book",
-                description: Text("Add a word or import an exported extension JSON. No login is needed."))
-        }
+
+    private var backupActions: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Label("完整备份", systemImage: "externaldrive").font(.headline)
+            Button("导出完整备份") { Task { await model.prepareExport(legacy: false) } }
+                .buttonStyle(InkButton())
+            Button("合并完整备份") { importingOwner = model.activeOwner; importMode = .restoreMerge; importing = true }
+            Button("替换本机词库…") { replacing = true }.disabled(model.activeOwner != "anonymous")
+            Divider()
+            Label("导入与导出", systemImage: "square.and.arrow.up").font(.headline)
+            Button("导入浏览器 JSON") { importingOwner = model.activeOwner; importMode = .firstMigration; importing = true }
+            Button("导出兼容版 JSON…") { Task { await model.prepareExport(legacy: true) } }
+            Button("中断的导入") { showingImportRecovery = true }
+            Text("备份可能包含原句与网址。编辑过的学习例句仅保存在本机。").foregroundStyle(.secondary)
+        }.disabled(model.busy).buttonStyle(.bordered)
     }
+
     @ViewBuilder private var activePage: some View {
         #if os(macOS)
         if settings {
             if let repository = model.repository {
                 NativeSettingsView(repository: repository, account: model.account, showsDone: false, updates: updates,
-                    backToVocabulary: { settings = false })
-                    .navigationTitle("Settings")
+                    backToVocabulary: { settings = false }, backups: AnyView(backupActions))
+                    .navigationTitle("设置")
             } else {
                 ProgressView("Opening settings…").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -216,33 +231,19 @@ public struct RememberMeRootView: View {
         .focusedSceneValue(\.rememberMeSettings, $settings)
         .dropDestination(for: URL.self) { urls, _ in model.acceptDroppedFiles(urls) }
         #endif
-        .tint(Color(red: 0.35, green: 0.47, blue: 0.38))
+        .modifier(PaperSurface())
         .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
         .task(id: model.search) {
             try? await Task.sleep(for: .milliseconds(200))
             if !Task.isCancelled { await model.reload() }
         }
-        .onChange(of: sidebarSelection) {
-            #if os(macOS)
-            // Settings clears only the visible highlight, not the return word.
-            if settings && sidebarSelection == nil { return }
-            if sidebarSelection != nil { settings = false }
-            #endif
-            if model.selection != sidebarSelection { model.selection = sidebarSelection }
+        .onChange(of: model.selection) { Task { await model.select() } }
+        .task(id: model.scopeID) { await studio.refresh(model) }
+        .onChange(of: model.account != nil) { Task { await studio.refresh(model) } }
+        .onChange(of: reviewing) {
+            voice.stop()
+            if !reviewing { Task { await studio.refresh(model) } }
         }
-        .onChange(of: model.selection) {
-            #if os(macOS)
-            if !settings { sidebarSelection = model.selection }
-            #else
-            sidebarSelection = model.selection
-            #endif
-            Task { await model.select() }
-        }
-        #if os(macOS)
-        .onChange(of: settings) {
-            sidebarSelection = settings ? nil : model.selection
-        }
-        #endif
         .task(id: "\(connection.identity?.origin ?? "")|\(connection.identity?.userId ?? "")|\(connection.identity?.deviceId ?? "")|\(model.lookup != nil)") {
             guard let service = model.lookup else { return }
             if let provider = try? await connection.translationProvider() {
@@ -253,7 +254,7 @@ public struct RememberMeRootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .rememberMeVocabularyChanged).receive(on: RunLoop.main)) { _ in
             Task {
-                await model.reload()
+                await model.reload(); await studio.refresh(model)
                 if let repository = model.repository { await ReminderSettings.shared.reschedule(repository) }
                 await model.account?.localVocabularyChanged()
             }
@@ -289,7 +290,9 @@ public struct RememberMeRootView: View {
         .sheet(isPresented: $adding) {
             if let service = model.lookup {
                 EntryEditor(original: nil, service: service, failureMessage: { model.error }) { word, definition, notes, original, kind in
-                    await model.save(word: word, definition: definition, notes: notes, original: original, kind: kind, expectedOwner: addingOwner)
+                    let saved = await model.save(word: word, definition: definition, notes: notes, original: original, kind: kind, expectedOwner: addingOwner)
+                    if saved { model.search = ""; studio.open(.library); studio.showingDetail = true }
+                    return saved
                 }
             }
         }
@@ -301,7 +304,7 @@ public struct RememberMeRootView: View {
             }
         }
         .sheet(isPresented: $reviewing) {
-            if let repository = model.repository { ReviewView(repository: repository) }
+            if let repository = model.repository { ReviewView(repository: repository).environmentObject(voice) }
         }
         #if os(macOS)
         .sheet(item: $screenshot) { session in
@@ -318,16 +321,16 @@ public struct RememberMeRootView: View {
         presentedNavigation
         .sheet(isPresented: $showingCaptures) { CaptureDraftsView(model: model) }
         .sheet(isPresented: $showingImportRecovery) { ImportRecoveryView(model: model) }
-        .alert("Replace anonymous vocabulary?", isPresented: $replacing) {
-            Button("Cancel", role: .cancel) {}
-            Button("Choose backup", role: .destructive) { importingOwner = model.activeOwner; importMode = .replaceAnonymous; importing = true }
-        } message: { Text("This replaces the local vocabulary with the selected backup. Export your current backup first. Cloud accounts are not replaced.") }
+        .alert("替换本机词库？", isPresented: $replacing) {
+            Button("取消", role: .cancel) {}
+            Button("选择备份", role: .destructive) { importingOwner = model.activeOwner; importMode = .replaceAnonymous; importing = true }
+        } message: { Text("选中的备份将替换本机词库，不影响云端账号。请先导出当前备份。") }
         .onChange(of: model.exportDocument != nil) {
             if model.exportDocument != nil { if model.exportLosses.isEmpty { exporting = true } else { exportWarning = true } }
         }
-        .alert("Legacy export loses new data", isPresented: $exportWarning) {
-            Button("Cancel", role: .cancel) { model.exportDocument = nil }
-            Button("Continue") { exporting = true }
+        .alert("兼容版导出会丢失部分新数据", isPresented: $exportWarning) {
+            Button("取消", role: .cancel) { model.exportDocument = nil }
+            Button("继续") { exporting = true }
         } message: { Text(model.exportLosses.joined(separator: "\n")) }
         .fileExporter(isPresented: $exporting, document: model.exportDocument, contentType: .json, defaultFilename: model.exportName) { result in
             model.exportDocument = nil
@@ -336,17 +339,19 @@ public struct RememberMeRootView: View {
             case .failure(let error): model.error = error.localizedDescription
             }
         }
-        .alert("Could not complete the action", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
+        .alert("操作未完成", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
             Button("OK") { model.error = nil }
         } message: { Text(model.error ?? "") }
         .onChange(of: model.activeOwner) {
-            adding = false; editing = false; deleting = false; importing = false; exporting = false; reviewing = false
+            studio.reset(); voice.stop(); model.search = ""
+            Task { await studio.refresh(model) }
+            adding = false; editing = false; importing = false; exporting = false; reviewing = false
             replacing = false; showingCaptures = false; showingImportRecovery = false
         }
     }
 }
 
-private func formatTimestamp(_ timestamp: Double) -> String {
+func formatTimestamp(_ timestamp: Double) -> String {
     guard timestamp.isFinite, timestamp >= 0, timestamp <= 8_640_000_000_000_000 else { return "Time outside display range" }
     return Date(timeIntervalSince1970: timestamp / 1000).formatted(date: .complete, time: .complete)
 }
@@ -356,12 +361,12 @@ struct DefinitionText: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let phonetic = definition["phonetic"]?.text { Text(verbatim: phonetic).foregroundStyle(Color.primary.opacity(0.8)) }
-            if definition["source"]?.text == "wordnet" { Text("Offline English · WordNet").font(.caption).foregroundStyle(Color.primary.opacity(0.8)) }
+            if definition["source"]?.text == "wordnet" { Text("本机英文词典 · WordNet").font(.caption).foregroundStyle(Color.primary.opacity(0.8)) }
             if let text = definition["translation"]?["text"]?.text { Text(verbatim: text) }
-            if definition["translation"]?["source"]?.text == "magpie" { Text("Online translation · Magpie").font(.caption).foregroundStyle(Color.primary.opacity(0.8)) }
-            else if definition["translation"]?["source"]?.text == "hermes" { Text("Online translation · Hermes").font(.caption).foregroundStyle(Color.primary.opacity(0.8)) }
+            if definition["translation"]?["source"]?.text == "magpie" { Text("在线翻译 · Magpie").font(.caption).foregroundStyle(Color.primary.opacity(0.8)) }
+            else if definition["translation"]?["source"]?.text == "hermes" { Text("在线翻译 · Hermes").font(.caption).foregroundStyle(Color.primary.opacity(0.8)) }
             let meanings = definition["meanings"]?.items ?? []
-            if meanings.isEmpty && definition["translation"] == nil { Text("No definition saved yet.").foregroundStyle(Color.primary.opacity(0.8)) }
+            if meanings.isEmpty && definition["translation"] == nil { Text("还没有保存释义。").foregroundStyle(Color.primary.opacity(0.8)) }
             ForEach(Array(meanings.enumerated()), id: \.offset) { _, meaning in
                 if let part = meaning["partOfSpeech"]?.text { Text(verbatim: part).font(.caption).foregroundStyle(Color.primary.opacity(0.8)) }
                 ForEach(Array((meaning["definitions"]?.items ?? []).enumerated()), id: \.offset) { _, item in

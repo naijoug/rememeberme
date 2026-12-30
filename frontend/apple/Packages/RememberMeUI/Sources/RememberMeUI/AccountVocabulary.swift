@@ -78,6 +78,13 @@ import RememberMeCore
         self.url = url; self.anonymous = anonymous; repository = anonymous; self.connection = connection; self.defaults = defaults
         self.opener = opener; self.apiFactory = apiFactory; lastIdentity = connection.identity
         subscription = connection.$identity.dropFirst().sink { [weak self] identity in
+            // @Published emits before the new identity is installed. Dismiss the
+            // old account's preview now, then reconcile the selected store.
+            if self?.lastIdentity != identity {
+                self?.preview = nil
+                self?.choices = [:]
+                self?.work?.cancel()
+            }
             Task { @MainActor in await self?.connectionChanged(identity) }
         }
     }
@@ -211,7 +218,11 @@ import RememberMeCore
             do {
                 let account = try await self.preparedAccount(pauseSync: true)
                 await self.refreshStatus()
-                self.choices = [:]; self.preview = try await account.previewAnonymousOwnership()
+                let candidate = try await account.previewAnonymousOwnership()
+                try Task.checkCancellation()
+                guard self.target === account, let identity = self.connection.identity,
+                      SyncConfiguration.owner(for: identity) == account.owner else { throw AuthenticationError.superseded }
+                self.choices = [:]; self.preview = candidate
                 self.status = "Review device words before adding them to your account"
             } catch {
                 try? await self.resumeAfterPreview()
@@ -221,7 +232,12 @@ import RememberMeCore
     }
     func updateOwnershipPreview() {
         guard let preview, let target else { return }
-        launch { self.preview = try await target.previewAnonymousOwnership(choices: self.choices, previewId: preview.id) }
+        launch {
+            let revised = try await target.previewAnonymousOwnership(choices: self.choices, previewId: preview.id)
+            try Task.checkCancellation()
+            guard self.preview?.id == preview.id, self.target === target else { return }
+            self.preview = revised
+        }
     }
     func dismissPreview() {
         guard !busy else { return }; preview = nil; choices = [:]
