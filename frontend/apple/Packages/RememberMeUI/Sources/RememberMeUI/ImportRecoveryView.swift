@@ -30,11 +30,11 @@ struct ImportRecoveryView: View {
             if model.busy { ProgressView(value: model.importProgress) { Text(model.status) } }
             else { Text(model.status).font(.caption).foregroundStyle(.secondary) }
             if let error = model.error { Text(verbatim: error).font(.caption).foregroundStyle(.red) }
-        }.padding(24).frame(minWidth: 300, idealWidth: 560, minHeight: 300)
+        }.padding(24).modifier(PaperSurface()).frame(minWidth: 300, idealWidth: 560, minHeight: 300)
         .task { await model.refreshInterruptedImports() }
         .interactiveDismissDisabled(model.busy)
         .alert("Discard this interrupted import?", isPresented: Binding(get: { discard != nil }, set: { if !$0 { discard = nil } })) {
-            Button("Cancel", role: .cancel) { discard = nil }
+            Button("取消", role: .cancel) { discard = nil }
             Button("Discard", role: .destructive) { if let discard { model.discardImport(discard) }; discard = nil }
         } message: { Text("This removes only its temporary import data. Your current vocabulary and original source file are kept.") }
     }

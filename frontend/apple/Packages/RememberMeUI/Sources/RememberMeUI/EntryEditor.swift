@@ -100,27 +100,27 @@ struct EntryEditor: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(draft.original == nil ? "Add word" : "Edit definition and notes").font(.title2)
+            Text(draft.original == nil ? "添加单词" : "编辑释义与笔记").font(.journal(25))
             if let reviewed {
                 HStack {
                     Text(verbatim: reviewed.word).font(.headline).lineLimit(1)
                     Spacer()
-                    Button("Edit word and sentence") { draft.clearLookup(); reviewed.revise() }.disabled(draft.saving)
+                    Button("修改单词和原句") { draft.clearLookup(); reviewed.revise() }.disabled(draft.saving)
                 }
             } else {
                 HStack {
-                    TextField("Word", text: $draft.word).accessibilityIdentifier("word-editor").disabled(draft.original != nil)
-                    if draft.original == nil { Button("Paste") { draft.paste() } }
+                    TextField("英文单词或短语", text: $draft.word).font(.code(19)).accessibilityIdentifier("word-editor").disabled(draft.original != nil)
+                    if draft.original == nil { Button("粘贴") { draft.paste() } }
                 }
-                Picker("Type", selection: $draft.kind) {
-                    Text("Word").tag(EntryKind.word); Text("Phrase").tag(EntryKind.phrase)
-                    Text("Abbreviation").tag(EntryKind.abbreviation); Text("Proper noun").tag(EntryKind.properNoun)
+                Picker("类型", selection: $draft.kind) {
+                    Text("单词").tag(EntryKind.word); Text("短语").tag(EntryKind.phrase)
+                    Text("缩略词").tag(EntryKind.abbreviation); Text("专有名词").tag(EntryKind.properNoun)
                 }
             }
             HStack {
-                Button(draft.original == nil ? "Look up" : "Refresh definition") { draft.lookup() }
+                Button(draft.original == nil ? "查询释义" : "刷新释义") { draft.lookup() }
                     .disabled(!LegacyCodec.isEnglishWord(draft.word))
-                Text("Chinese lookup uses your connected backend or MyMemory. English misses use Free Dictionary API. Only the word is sent for lookup.").font(.caption).foregroundStyle(.secondary)
+                Text("中文释义由已连接的服务或 MyMemory 提供。英文词典未命中时查询 Free Dictionary API。仅发送单词。").font(.caption).foregroundStyle(.secondary)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -136,13 +136,13 @@ struct EntryEditor: View {
                     if let error = draft.englishError { Text(verbatim: error).foregroundStyle(.red).font(.caption) }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }.frame(minHeight: 80, maxHeight: 260)
-            TextField("Manual meaning (optional; replaces English meanings)", text: $draft.manualMeaning, axis: .vertical)
-            TextField("Notes (optional)", text: $draft.notes, axis: .vertical)
-            Text("Saving without a definition is allowed. This does not add a forgotten encounter.").font(.caption).foregroundStyle(.secondary)
+            TextField("手动释义（可选，替换英文释义）", text: $draft.manualMeaning, axis: .vertical).accessibilityIdentifier("manual-meaning")
+            TextField("笔记（可选）", text: $draft.notes, axis: .vertical)
+            Text("可只保存单词。保存不会增加遗忘计数。").font(.caption).foregroundStyle(.secondary)
             if let saveError { Text(verbatim: saveError).font(.caption).foregroundStyle(.red) }
             HStack {
-                Button("Cancel", role: .cancel) { draft.clearLookup(); dismiss() }.disabled(draft.saving)
-                Button("Save") {
+                Button("取消", role: .cancel) { draft.clearLookup(); dismiss() }.disabled(draft.saving)
+                Button("保存") {
                     draft.saving = true
                     saveError = nil
                     Task {
@@ -151,10 +151,10 @@ struct EntryEditor: View {
                         if success { draft.clearLookup(); dismiss() }
                         else { saveError = failureMessage() ?? "The word could not be saved. Check the error and try again." }
                     }
-                }.disabled(LegacyCodec.normalize(draft.word).isEmpty || draft.saving)
+                }.buttonStyle(InkButton()).accessibilityIdentifier("Save").disabled(LegacyCodec.normalize(draft.word).isEmpty || draft.saving)
                 if draft.saving { ProgressView() }
             }
-        }.padding(24).frame(minWidth: 300, idealWidth: 520)
+        }.textFieldStyle(.roundedBorder).padding(24).frame(minWidth: 300, idealWidth: 560).modifier(PaperSurface())
         .onChange(of: draft.word) { draft.clearLookup() }
         .onDisappear { draft.clearLookup() }
         .interactiveDismissDisabled(draft.saving)

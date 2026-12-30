@@ -52,7 +52,7 @@ struct AccountBackupRestoreView: View {
                 }
                 Text("Restored history does not add forgotten counts or replay review answers. Existing requests stay in their original queue; this restore uses fresh requests and current cloud versions.").font(.caption)
                 HStack {
-                    Button(model.busy || model.accountRestoreLoading ? "Cancel action" : "Cancel", role: .cancel) {
+                    Button(model.busy || model.accountRestoreLoading ? "Cancel action" : "取消", role: .cancel) {
                         if model.accountRestoreLoading { model.cancelAccountBackupPreview() }
                         else if model.busy { model.cancelImport() } else { model.dismissAccountBackup() }
                     }
@@ -60,9 +60,9 @@ struct AccountBackupRestoreView: View {
                         .disabled(model.busy || model.resolving || !preview.online || !preview.plan.conflicts.isEmpty || preview.plan.entries.isEmpty || preview.items.contains { model.accountRestoreChoices[$0.id] != nil && model.accountRestoreChoices[$0.id] != $0.selection })
                 }
                 if model.busy && !model.accountRestoreLoading { ProgressView(value: model.importProgress) { Text(model.status) } }
-            } else if model.accountRestoreLoading { Button("Cancel", role: .cancel) { model.cancelAccountBackupPreview() } }
+            } else if model.accountRestoreLoading { Button("取消", role: .cancel) { model.cancelAccountBackupPreview() } }
             if let error = model.error { Text(verbatim: error).font(.caption).foregroundStyle(.red) }
-        }.padding(24).frame(minWidth: 300, idealWidth: 640, minHeight: 400)
+        }.padding(24).modifier(PaperSurface()).frame(minWidth: 300, idealWidth: 640, minHeight: 400)
         .interactiveDismissDisabled(model.busy || model.accountRestoreLoading)
     }
     private func label(_ field: AccountRestoreField) -> String {

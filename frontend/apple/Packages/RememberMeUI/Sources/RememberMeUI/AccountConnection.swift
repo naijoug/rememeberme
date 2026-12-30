@@ -159,29 +159,27 @@ struct AccountConnectionView: View {
         VStack(alignment: .leading, spacing: 16) {
             if model.identity != nil {
                 Label(accountName, systemImage: "person.crop.circle.fill").font(.title2.weight(.semibold))
-                Button("Sign out", role: .destructive) { model.disconnect() }.disabled(model.busy || accountBusy)
+                Button("退出登录", role: .destructive) { model.disconnect() }.disabled(model.busy || accountBusy)
             } else {
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.title2.weight(.medium)).frame(width: 44, height: 44)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 12)).accessibilityHidden(true)
+                Sketch(.plane).frame(width: 123)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Sync your vocabulary").font(.title2.weight(.semibold))
-                    Text("Use the same GitHub account on your Mac, iPhone and browser extension.")
+                    Text("在其他设备接着学").font(.title2.weight(.semibold))
+                    Text("在 Mac、iPhone 和浏览器扩展中使用同一个 GitHub 账号。")
                         .font(.body).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack {
-                    Button("Sign in with GitHub") { model.signIn() }
-                        .buttonStyle(.borderedProminent).controlSize(.large).disabled(model.busy)
+                    Button("使用 GitHub 登录") { model.signIn() }
+                        .buttonStyle(InkButton()).accessibilityIdentifier("Sign in with GitHub").disabled(model.busy)
                     if model.busy {
                         ProgressView().controlSize(.small)
-                        Button("Cancel sign-in", role: .cancel) { model.cancel() }
+                        Button("取消登录", role: .cancel) { model.cancel() }
                     }
                 }
                 if model.busy || model.status != "Cloud account is not connected" && model.error == nil {
                     Text(verbatim: model.status).font(.callout)
                 }
                 Divider()
-                Label("You choose which existing words to add to your account.", systemImage: "lock")
+                Label("本机单词只在你确认后才添加到账号。", systemImage: "lock")
                     .font(.callout).foregroundStyle(.secondary)
             }
             if let error = model.error {

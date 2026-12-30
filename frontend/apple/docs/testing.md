@@ -1,5 +1,13 @@
 # Apple verification
 
+## Journal 0.3.0
+
+For synthetic UI checks run `python3 frontend/apple/scripts/local-run.py mac --fixture` or `python3 frontend/apple/scripts/local-run.py ios --fixture`. These debug launches use new disposable stores. The Mac fixture identifier differs from the primary development and release identifiers. Do not use personal vocabulary for acceptance.
+
+The local run passed 133 Core and 48 UI package tests. All seven UI scenarios on each platform passed across runs and targeted reruns using a disposable Mac target and iPhone simulator. These covered navigation, spell correction, review masking, account entry, recovery, editing and reset/delete confirmation, including the respective platform-specific settings and accessibility cases. Later account-preview cancellation, form associations and dictionary quiz changes were checked in package tests and rebuilt. Mixed-client HTTP checks used synthetic accounts and loopback services. The release policy suite, WordNet verification and the Sparkle fixture migration check passed.
+
+The initial 0.3.0 ZIPs (build 4) were local test candidates. The build 4 Mac archive was Developer ID and Sparkle signed without notarization. The Mac distribution uses build 5 so Sparkle can offer it to both 0.2.1 (3) and the local 0.3.0 candidate (4). The iOS build is for the arm64 simulator. No personal install was replaced. Embedded exercise content is illustrative. No live account, hardware iPhone, microphone or host-app sharing check is implied.
+
 Magpie compatibility adds shared-schema/legacy validation, authenticated source
 decoding and backend-v3 persistent-cache checks. Native HTTP integration uses
 the Magpie adapter with synthetic inference; the original Hermes unit suite is

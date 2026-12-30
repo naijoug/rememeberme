@@ -1,5 +1,11 @@
 # Apple clients
 
+## 日与夜 · 0.3.0
+
+**今天** shows the actual due queue and available new cards. Use **我的词库** to search by word, note, saved sentence or URL. Choose **浏览器摘录** to group saved HTTP(S) records by source and practice one page. The app reads saved text only. Whole articles are not downloaded. Use **原文精读** for the annotated sample or start from an excerpt. The dictation, rewrite and dialogue screens play system speech on request. Reference sentences in the three dialogue scenes are local examples, not remote grading. Fira Code and its license ship with the app.
+
+Settings → 通用 offers light, dark, system appearance and the reading text size. On Mac the sidebar and top toolbar lead to the same library, data tools and study actions. On iPhone use the top-left menu for all exercises. The home page offers sample material even with an empty library. The [day and night sketches](Packages/RememberMeUI/Sources/RememberMeUI/Resources/Artwork) ship with both Apple clients.
+
 ## macOS automatic updates
 
 The Mac release app provides **Check for Updates…** in its menu and **Settings → Updates**.
@@ -27,7 +33,7 @@ Native macOS and iOS targets now share `RememberMeCore` and `RememberMeUI`. This
 
 Implemented: local SQLite/Core Data repository and durable logical outbox; legacy migration/explicit merge and cancellable staged publication; complete backup export and anonymous merge/replacement restore with conflict preview; shared native adding/editing, literal history and pagination, reset and confirmed deletion; bundled WordNet and independent English/Chinese providers; review-v1 queues/events with durable daily admission limits; appearance and opt-in local reminder settings. No production vocabulary is seeded or read from Chrome.
 
-Word learning is available directly from the **Learn words** toolbar button (Command-Shift-R on Mac), as well as Options → Today’s review. Flashcards hide saved meanings/examples and notes until revealed; Space reveals and 1/2/3 answer Forgot/Fuzzy/Remembered. The view shows due reviews, the remaining daily new-word allowance, committed answer totals for this session and the last answered word’s next review time. Review schedules persist; the session summary resets when the view closes. To bring in extension words without a working account connection, export JSON from the extension and use Import extension snapshot; this is an explicit import, not continuous sync.
+Use **今天 → 开始复习** or the **今日复习** toolbar button (Command-Shift-R on Mac). Cards can show an original sentence with the word masked, or the word and its context. Meanings and notes stay hidden until reveal. Space reveals and 1/2/3 answer Forgot/Fuzzy/Remembered. The view shows due reviews, the remaining daily new-word allowance, committed answer totals for this session and the last answered word’s next review time. Review schedules persist; the session summary resets when the view closes. To bring in extension words without a working account connection, export JSON from the extension and use 更多选项 → 导入浏览器词库; this is an explicit import, not continuous sync.
 
 The iOS Share Extension and main-app draft confirmation path are implemented and buildable; App Groups signing and real host/device sharing are not yet validated. Interrupted imports have a durable plan and Resume/Discard/Cleanup UI; existing-store copies and inactive-generation cleanup run in bounded chunks. Account ownership, vocabulary selection, sync/conflicts, epoch recovery and online account-backup merge are connected. Real Swift/URLSession-to-local-Node/SQLite integration passes with separate synthetic stores, including interrupted epoch/backup recovery. Source consent/backfill and explicit uploaded-source removal are implemented with persistent retry fencing. Hosted/signed-device sessions and complete large-store/device acceptance remain unfinished. Connected Chinese lookup uses the authenticated backend Magpie translator group with a separate persistent cache; disconnected lookup retains MyMemory and historical Hermes snapshots remain valid. The 2026-10-26 installed-client record verifies a Mac/Chrome synchronization round trip. Signed iPhone, real notification delivery/launch routing and remote CI remain separate acceptance items; historical domain-filing blockers must not be treated as the current Mac sync result.
 
@@ -37,10 +43,12 @@ From the repository root, run these commands in separate terminals when working 
 
 ```sh
 frontend/apple/scripts/local-run.py mac --watch
+frontend/apple/scripts/local-run.py mac --fixture
+frontend/apple/scripts/local-run.py ios --fixture
 frontend/apple/scripts/local-run.py ios
 ```
 
-`mac` builds and opens a Debug app once. `mac --watch` repeats after edits to the Mac app, shared Swift packages, project, configuration or bundled dictionary. Stop watching with Control-C. The local Mac build uses its own sandbox, Keychain service and bundle ID `com.rememberme.app.mac.local`. It opens with Sparkle disabled. Builds are under `frontend/apple/.qa/` in this checkout. The simulator command reuses a booted iPhone if available. Select another with `ios --udid SIMULATOR_UDID`.
+`mac` builds and opens a Debug app once. `mac --watch` repeats after edits to the Mac app, shared Swift packages, project, configuration or bundled dictionary. Stop watching with Control-C. The local Mac build uses its own sandbox, Keychain service and bundle ID `com.rememberme.app.mac.local`. It opens with Sparkle disabled. Builds are under `frontend/apple/.qa/` in this checkout. The optional --fixture flag launches a fresh synthetic bank entry in a UUID test store with networking and the updater disabled. Mac fixture builds have a separate sandbox and identifier so they do not close the regular development app. The simulator command reuses a booted iPhone if available. Select another with `ios --udid SIMULATOR_UDID`.
 
 For vocabulary sync, sign in with the same GitHub account in the extension Settings, Mac Settings → Account, and iOS Options → Settings → Account. Use the account word list. After saving a word elsewhere, foreground the receiving Apple app or use **Sync now**. If sync was paused, resume it. Copy pre-sign-in device words only after reviewing **Add device words to account**. Use the [mixed-client test](docs/testing.md#browser-and-apple-sync) for repeatable testing with synthetic words.
 
@@ -84,7 +92,7 @@ See [source privacy and local acceptance](docs/verification/2026-10-09-source-pr
 
 ## Add a word from a screenshot on Mac
 
-Bring the text you want to read into view behind RememberMe, then choose **Options → Add from screenshot…** (Command-Shift-K). Allow screen recording if prompted. RememberMe hides its windows while you drag across a sentence in the system selector. Press Esc to cancel. If permission is denied, enable RememberMe under **System Settings → Privacy & Security → Screen & System Audio Recording** and reopen the app if required.
+Bring the text you want to read into view behind RememberMe, then choose **更多选项 → 截图取词…** (Command-Shift-K). Allow screen recording if prompted. RememberMe hides its windows while you drag across a sentence in the system selector. Press Esc to cancel. If permission is denied, enable RememberMe under **System Settings → Privacy & Security → Screen & System Audio Recording** and reopen the app if required.
 
 Vision recognizes English on this Mac. Correct the original sentence, choose or type one word in it, then select **Confirm word and sentence**. You can now look up the word, add a meaning manually or save it without a definition. Only **Save** adds it to your current vocabulary. Lookup can send the word online and account vocabulary can sync as usual. The screenshot is temporary. The sentence stays in the local capture source and complete backups. See [behavior](docs/behavior.md#macos-screenshot-capture) for the privacy boundaries.
 
@@ -96,7 +104,7 @@ The extension accepts only host-provided text or URL, explicitly saves an immuta
 
 ## Native account connection
 
-macOS Settings opens inside the main window, with Account selected first and General (appearance/reminders), Privacy and Updates sections. The sidebar Settings button, Options → Settings and Command-comma all open the same page in the active window. The settings sidebar replaces the vocabulary tools. Back to vocabulary returns to the previously selected word. Account shows GitHub identity, available account word count, sync status and a device-word import action. Advanced source sharing is collapsed. GitHub sign-in uses the built-in `https://rememberme.couplelabs.cn` origin; an existing saved origin remains respected. No API-address field or anonymous/account library switch is shown.
+macOS Settings opens inside the main window, with Account selected first and General (appearance/reminders), Data and Backups, Privacy and Updates sections. The sidebar Settings button, Options → Settings and Command-comma all open the same page in the active window. The settings sidebar replaces the vocabulary tools. Back to vocabulary returns to the previously selected word. Account shows GitHub identity, available account word count, sync status and a device-word import action. Advanced source sharing is collapsed. GitHub sign-in uses the built-in `https://rememberme.couplelabs.cn` origin; an existing saved origin remains respected. No API-address field or anonymous/account library switch is shown.
 
 PKCE verifier/state and callback validation still run through `NativeSession`; credentials stay in a per-origin Keychain item. Successful sign-in automatically selects the account vocabulary, downloads its words and enables sync after capability/recovery checks. Reopening an already selected account preserves an explicit pause. Cached words stay visible while paused or offline, and incomplete downloads offer retry. Sign-in never copies pre-sign-in device words.
 

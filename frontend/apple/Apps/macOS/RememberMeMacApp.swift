@@ -7,9 +7,9 @@ import RememberMeUI
     var body: some Scene {
         WindowGroup("RememberMe") {
             RememberMeRootView(updates: AnyView(MacUpdateSettingsView(model: updates)))
-                .frame(minWidth: 680, minHeight: 480)
+                .frame(minWidth: 860, minHeight: 590)
         }
-            .defaultSize(width: 960, height: 680)
+            .defaultSize(width: 1190, height: 820)
             .commands {
                 CommandGroup(replacing: .appSettings) {
                     Button("Settings…") { showsSettings = true }

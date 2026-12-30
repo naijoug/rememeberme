@@ -150,15 +150,19 @@ struct NativeSettingsView: View {
     var showsDone = true
     var updates: AnyView? = nil
     var backToVocabulary: (() -> Void)? = nil
+    var backups: AnyView? = nil
+    @Environment(\.colorScheme) private var scheme
+    @AppStorage("rememberme.readerSize") private var readerSize = 21.0
     @ObservedObject private var reminders = ReminderSettings.shared
     @Environment(\.dismiss) private var dismiss
     @AppStorage("rememberme.appearance") private var appearance = "system"
     private enum Section: String, CaseIterable {
-        case account = "Account", general = "General", privacy = "Privacy", updates = "Updates"
+        case account = "账号与同步", general = "通用", data = "数据与备份", privacy = "隐私", updates = "更新"
         var symbol: String {
             switch self {
             case .account: "person.crop.circle"
             case .general: "slider.horizontal.3"
+            case .data: "externaldrive"
             case .privacy: "hand.raised"
             case .updates: "arrow.down.circle"
             }
@@ -170,11 +174,11 @@ struct NativeSettingsView: View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Button { backToVocabulary?() } label: {
-                    Label("Back to vocabulary", systemImage: "chevron.backward")
+                    Label("返回学习", systemImage: "chevron.backward")
                 }
                 .buttonStyle(.plain).padding(.bottom, 24)
                 .accessibilityIdentifier("back-to-vocabulary")
-                ForEach(Section.allCases.filter { $0 != .updates || updates != nil }, id: \.self) { section in
+                ForEach(Section.allCases.filter { ($0 != .updates || updates != nil) && ($0 != .data || backups != nil) }, id: \.self) { section in
                     Button { selectedTab = section } label: {
                         HStack(spacing: 10) {
                             Image(systemName: section.symbol).frame(width: 20)
@@ -191,14 +195,15 @@ struct NativeSettingsView: View {
                 }
                 Spacer()
             }
-            .padding(16).frame(width: 190).background(.bar)
+            .padding(16).frame(width: 210).background(Paper(scheme: scheme).sidebar.ignoresSafeArea())
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    Text(selectedTab.rawValue).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                    Text(selectedTab.rawValue).font(.journal()).accessibilityAddTraits(.isHeader)
                     switch selectedTab {
                     case .account: accountSettings
                     case .general: generalSettings
+                    case .data: backups
                     case .privacy: privacySettings
                     case .updates: updates
                     }
@@ -210,11 +215,11 @@ struct NativeSettingsView: View {
         .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
         #else
         settingsScroll {
-            HStack { Text("Settings").font(.title2); Spacer(); if showsDone { Button("Done") { dismiss() } } }
+            HStack { Text("设置").font(.journal(26)); Spacer(); if showsDone { Button("完成") { dismiss() } } }
             accountSettings
             generalSettings
             privacySettings
-        }.frame(minWidth: 300, idealWidth: 520)
+        }.frame(minWidth: 300, idealWidth: 520).modifier(PaperSurface())
         #endif
     }
     private func settingsScroll<Content: View>(@ViewBuilder content: () -> Content) -> some View {
@@ -229,32 +234,34 @@ struct NativeSettingsView: View {
     private var generalSettings: some View {
         VStack(alignment: .leading, spacing: 20) {
             GroupBox {
-                Picker("Theme", selection: $appearance) {
-                    Text("System").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark")
-                }.padding(8)
-            } label: { Label("Appearance", systemImage: "circle.lefthalf.filled") }
+                Picker("外观模式", selection: $appearance) {
+                    Text("浅色").tag("light"); Text("深色").tag("dark"); Text("跟随系统").tag("system")
+                }.pickerStyle(.segmented).padding(8)
+                Stepper("阅读字号　\(Int(readerSize))", value: $readerSize, in: 16...30, step: 1).padding(8)
+                Text("Fira Code　·　companion").font(.code()).padding(8)
+            } label: { Label("外观", systemImage: "circle.lefthalf.filled") }
             GroupBox {
                 VStack(alignment: .leading, spacing: 12) {
-                    Toggle("Remind me on this device", isOn: Binding(get: { reminders.enabled },
+                    Toggle("在本机提醒我", isOn: Binding(get: { reminders.enabled },
                         set: { value in Task { await reminders.setEnabled(value, repository: repository) } })).disabled(reminders.scheduling)
-                    DatePicker("Local reminder time", selection: $reminders.time, displayedComponents: .hourAndMinute)
+                    DatePicker("提醒时间", selection: $reminders.time, displayedComponents: .hourAndMinute)
                         .onChange(of: reminders.time) { Task { await reminders.saveTime(repository) } }
-                    Text("Reminders use the vocabulary currently shown in the app.").font(.caption).foregroundStyle(.secondary)
+                    Text("根据当前词库安排复习提醒。").font(.caption).foregroundStyle(.secondary)
                     if let message = reminders.message { Text(verbatim: message).font(.caption) }
                     if let account { AccountReminderView(model: account) }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
-            } label: { Label("Reminders", systemImage: "bell") }
+            } label: { Label("每日提醒", systemImage: "bell") }
         }
     }
     private var privacySettings: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Signing in enables word synchronization. Words saved before sign-in need your confirmation before they are added to your account.")
-                Text("Saved sentences and source URLs are excluded from sync by default. Optional sharing controls are under Account → Advanced: source privacy.")
-                Text("WordNet English hits stay local. Online lookup sends the selected word to dictionary or translation providers, without saved sentences or URLs.")
-                Text("Complete backups include saved sentences and full URLs. Credentials and pending requests are excluded.")
+                Text("登录后启用账号词库同步。登录前保存在本机的单词需要单独确认才会添加到账号。")
+                Text("默认不同步原句和网址。可在「账号与同步」的来源隐私选项中管理。")
+                Text("WordNet 命中时在本机读取英文释义。在线查词只发送目标单词，不发送已保存的原句和网址。")
+                Text("完整备份包含保存的原句与完整网址，不含登录凭据和待发送的请求。")
             }.font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(8)
-        } label: { Label("Your data", systemImage: "hand.raised") }
+        } label: { Label("你的数据", systemImage: "hand.raised") }
     }
 }
 
